@@ -100,7 +100,7 @@ export default function WorkoutsScreen() {
     {screen==="createRoutine"?<View style={s.panel}>
       <Pressable onPress={()=>setScreen("program")}><Text style={s.back}>← Back to {selected?.name||"program"}</Text></Pressable><Text style={s.section}>Build workout routine</Text><Text style={s.meta}>Name this workout, select a body part and add exercises.</Text>
       <Text style={s.fieldLabel}>ROUTINE NAME</Text><TextInput value={routineName} onChangeText={setRoutineName} placeholder="e.g. Chest & Triceps" placeholderTextColor={colors.muted} style={s.search}/>
-      <View style={s.rowBetween}><Text style={s.section}>Your exercises</Text><Text style={s.counter}>{draft.length} selected</Text></View>
+      <View style={s.rowBetween}><View><Text style={s.section}>Your exercises</Text><Text style={s.meta}>{draft.length} selected · edit sets here</Text></View><Pressable disabled={!routineName.trim()||draft.length===0} style={[s.smallPrimary,(!routineName.trim()||draft.length===0)&&s.disabled]} onPress={saveRoutine}><Text style={s.smallPrimaryText}>Save routine</Text></Pressable></View>
       {draft.length===0?<Text style={s.empty}>Your selected exercises will appear here with their sets. Add exercises below to start building this routine.</Text>:draft.map((e,index)=><View key={e.id} style={s.card}>
         <View style={s.rowBetween}><View style={{flex:1}}><Text style={s.exercise}>{index+1}. {e.name}</Text><Text style={s.meta}>{e.muscle} · {e.equipment}</Text></View><Pressable onPress={()=>setMenuId(menuId===e.id?"":e.id)} style={s.more}><Text style={s.moreText}>•••</Text></Pressable></View>
         {menuId===e.id?<View style={s.menu}>
