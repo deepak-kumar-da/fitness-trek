@@ -139,7 +139,7 @@ export default function TrackerScreen() {
         <Pressable style={s.saveButton} onPress={addMeal}><Text style={s.saveButtonText}>Save food entry</Text></Pressable>
       </View> : null}
 
-      {day.meals.length===0 ? <View style={s.empty}><Text style={s.emptyIcon}>✳</Text><Text style={s.emptyTitle}>Your food diary starts here</Text><Text style={s.emptyText}>Add a food manually for now. Food search, barcode and photo scanning will connect here in later steps.</Text></View> :
+      {day.meals.length===0 ? <View style={s.empty}><Text style={s.emptyIcon}>✳</Text><Text style={s.emptyTitle}>Your food diary starts here</Text><Text style={s.emptyText}>Add a food manually or use the Scan tab for barcode lookups. Meal photo recognition will be added after camera integration.</Text></View> :
         mealTypes.map(type => {
           const entries = day.meals.filter(m=>m.meal===type);
           if (!entries.length) return null;
