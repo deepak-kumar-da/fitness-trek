@@ -97,7 +97,6 @@ elif scanner_mode == "Barcode scanner":
         rtc_configuration={"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]},
         async_processing=True,
         desired_playing=True,
-        video_html_attrs={"controls": False, " autoPlay": True, "playsInline": True},
     )
 
     @st.fragment(run_every="500ms")
