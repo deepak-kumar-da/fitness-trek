@@ -69,6 +69,7 @@ with tab_barcode:
         mode=WebRtcMode.SENDRECV,
         video_frame_callback=make_barcode_callback(scan_queue),
         media_stream_constraints={"video": {"facingMode": "environment"}, "audio": False},
+        rtc_configuration={"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]},
         async_processing=True,
     )
 
