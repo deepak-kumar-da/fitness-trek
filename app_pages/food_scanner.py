@@ -42,20 +42,18 @@ with tab_barcode:
                 detected_code = decode_barcode_image(camera_image.getvalue())
                 st.success(f"Barcode detected: {detected_code}")
                 st.session_state["ft_detected_barcode"] = detected_code
+                if st.session_state.get("ft_last_looked_up_barcode") != detected_code:
+                    with st.spinner("Finding product and nutrition…"):
+                        st.session_state["ft_barcode_product"] = lookup_barcode(detected_code)
+                        st.session_state["ft_barcode_code"] = detected_code
+                        st.session_state["ft_last_looked_up_barcode"] = detected_code
+                        st.session_state.pop("ft_barcode_error", None)
             except BarcodeLookupError as exc:
                 st.warning(str(exc))
-
-    detected_code = st.session_state.get("ft_detected_barcode")
-    if detected_code:
-        if st.button("Find product", type="primary", use_container_width=True, key="find_detected_product"):
-            try:
-                st.session_state["ft_barcode_product"] = lookup_barcode(detected_code)
-                st.session_state["ft_barcode_code"] = detected_code
-                st.session_state.pop("ft_barcode_error", None)
-            except BarcodeLookupError as exc:
                 st.session_state["ft_barcode_error"] = str(exc)
-        if st.session_state.get("ft_barcode_error"):
-            st.error(st.session_state["ft_barcode_error"])
+
+    if st.session_state.get("ft_barcode_error"):
+        st.error(st.session_state["ft_barcode_error"])
 
     with st.expander("Barcode not scanning? Enter number manually"):
         with st.form("barcode_lookup_form"):
