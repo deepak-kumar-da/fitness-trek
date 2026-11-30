@@ -55,18 +55,44 @@ export default function RecipesScreen(){
  const addIngredient=()=>{if(!newName.trim())return;const num=(v:string):number|null=>v.trim()===""?null:Math.max(0,Number(v)||0);setItems(v=>[...v,{id:"custom-"+Date.now(),name:newName.trim(),amount:"custom",calories:num(newKcal),protein:num(newProtein),carbs:num(newCarbs),fat:num(newFat),allergens:newAllergens,quantity:1}]);setNewName("");setNewKcal("");setNewProtein("");setNewCarbs("");setNewFat("");setNewAllergens([]);};
  const addToTracker=async()=>{if(!selected)return;try{const raw=await AsyncStorage.getItem(TRACKER_KEY);const all=raw?JSON.parse(raw):{};const key=todayKey();const current=all?.[key]&&Array.isArray(all[key].meals)?all[key]:{meals:[],water:0,calorieGoal:2000};const factor=servings;const kcalKnown=valueComplete(activeItems,"calories"),proteinKnown=valueComplete(activeItems,"protein"),carbsKnown=valueComplete(activeItems,"carbs"),fatKnown=valueComplete(activeItems,"fat");const entry={id:"recipe-"+Date.now(),name:selected.name+" (customised)",meal,calories:kcalKnown?Math.round(sum(activeItems,"calories")*factor):null,protein:proteinKnown?Math.round(sum(activeItems,"protein")*factor):null,carbs:carbsKnown?Math.round(sum(activeItems,"carbs")*factor):null,fat:fatKnown?Math.round(sum(activeItems,"fat")*factor):null};await AsyncStorage.setItem(TRACKER_KEY,JSON.stringify({...all,[key]:{...current,meals:[...current.meals,entry]}}));setMessage(kcalKnown?"Dish added to Tracker.":"Dish added. Calories are unavailable and were not counted.");}catch(e){console.warn(e);setMessage("Could not save the dish. Please try again.");}};
  return <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-  <Text style={s.eyebrow}>COOK · CUSTOMISE · TRACK</Text><Text style={s.title}>World Recipes</Text><Text style={s.subtitle}>Discover recipes, then search the food database to log everyday ingredients and packaged foods.</Text>
-  <FatSecretFoodSearch />
-  <TextInput value={search} onChangeText={setSearch} placeholder="Search any dish, e.g. white sauce pasta..." placeholderTextColor={colors.muted} style={s.search}/>
+  <View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center"}}>
+   <View><Text style={s.eyebrow}>COOK · DISCOVER · ENJOY</Text><Text style={s.title}>Recipes</Text></View>
+   <Pressable onPress={()=>setCategory("Favorites")} style={{backgroundColor:colors.lilac,borderRadius:22,paddingHorizontal:13,paddingVertical:9}}><Text style={{color:colors.primary,fontSize:11,fontWeight:"800"}}>♡ Favourites</Text></Pressable>
+  </View>
+  <View style={{backgroundColor:"#302B49",borderRadius:22,padding:20,gap:8,overflow:"hidden"}}>
+   <Text style={{color:"#D8D1F4",fontSize:9,fontWeight:"800",letterSpacing:1}}>A LITTLE INSPIRATION</Text>
+   <Text style={{color:"#FFF",fontSize:25,fontWeight:"800"}}>Hi, snack break?</Text>
+   <Text style={{color:"#E0DCEE",fontSize:12,lineHeight:18,maxWidth:270}}>Find something delicious to make today. Explore simple ideas and make them your own.</Text>
+   <Pressable onPress={()=>{setCategory("All");setSearch("");}} style={{alignSelf:"flex-start",backgroundColor:"#B9A7FF",borderRadius:10,paddingHorizontal:14,paddingVertical:9,marginTop:4}}><Text style={{color:"#302B49",fontSize:11,fontWeight:"800"}}>Explore recipes  →</Text></Pressable>
+  </View>
+  <TextInput value={search} onChangeText={setSearch} placeholder="Search recipes, ingredients or cuisines…" placeholderTextColor={colors.muted} style={s.search}/>
+  <Text style={s.section}>New this week</Text>
+  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:11,paddingBottom:4}}>
+   {recipes.filter(r=>["paneer","masala-dosa","tofu-stirfry","overnight-oats"].includes(r.id)).map(r=><Pressable key={r.id} onPress={()=>open(r)} style={{width:210,backgroundColor:colors.surface,borderRadius:16,borderWidth:1,borderColor:colors.border,overflow:"hidden"}}>
+    <Image source={{uri:r.image}} style={{width:"100%",height:122,backgroundColor:colors.surfaceMuted}} resizeMode="cover"/>
+    <View style={{padding:11,gap:4}}><Text style={{fontSize:13,fontWeight:"800",color:colors.text}}>{r.name}</Text><Text style={s.recipeMeta}>{r.time} min · {r.category} · {r.tag}</Text></View>
+   </Pressable>)}
+  </ScrollView>
+  <View style={s.sectionRow}><Text style={s.section}>Editor’s selection</Text><Text style={s.meta}>Handpicked ideas</Text></View>
+  <View style={{flexDirection:"row",gap:10}}>
+   {recipes.filter(r=>["dal-rice","chole"].includes(r.id)).map(r=><Pressable key={r.id} onPress={()=>open(r)} style={{flex:1,backgroundColor:colors.surface,borderRadius:15,borderWidth:1,borderColor:colors.border,overflow:"hidden"}}>
+    <Image source={{uri:r.image}} style={{width:"100%",height:105}} resizeMode="cover"/><View style={{padding:10,gap:4}}><Text style={{fontSize:12,fontWeight:"800",color:colors.text}}>{r.name}</Text><Text style={s.recipeMeta}>{r.time} min · {r.cuisine}</Text></View>
+   </Pressable>)}
+  </View>
+  <View style={s.sectionRow}><Text style={s.section}>Discover dishes</Text><Text style={s.meta}>{visible.length} recipes</Text></View>
   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>{categories.map(c=><Pressable key={c} onPress={()=>setCategory(c)} style={[s.chip,category===c&&s.chipOn]}><Text style={[s.chipText,category===c&&s.chipTextOn]}>{c}</Text></Pressable>)}</ScrollView>
   {onlineLoading?<Text style={s.muted}>Searching the worldwide recipe library…</Text>:null}{onlineError?<Text style={s.warning}>{onlineError}</Text>:null}
-  <View style={s.sectionRow}><Text style={s.section}>{category==="Favorites"?"Your favourites":"Discover dishes"}</Text><Text style={s.meta}>{visible.length} dishes</Text></View>
   <View style={s.grid}>{visible.map(r=><View key={r.id} style={s.card}>
    <Pressable style={s.favorite} onPress={()=>toggleFavorite(r.id)}><Text style={s.favoriteText}>{favorites.includes(r.id)?"♥":"♡"}</Text></Pressable>
    <Pressable onPress={()=>open(r)}><Image source={{uri:r.image}} style={s.photo} resizeMode="cover"/><View style={s.cardBody}><Text style={s.recipeName}>{r.name}</Text><Text style={s.recipeMeta}>{r.cuisine} · {r.category} · {r.time} min</Text><Text style={s.tag}>{r.tag}</Text><Text style={s.viewLink}>Ingredients & cooking guide ›</Text></View></Pressable>
   </View>)}</View>
   {visible.length===0?<Text style={s.empty}>No dishes found. Try a different search or filter.</Text>:null}
-  <Text style={s.disclaimer}>Online recipe data and images are provided by Spoonacular. Nutrition may be unavailable for online dishes. Allergen matching is a guide, not a safety guarantee; always verify ingredient labels and cross-contact.</Text>
+  <View style={{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:15,padding:13,gap:7}}>
+   <Text style={{fontSize:13,fontWeight:"800",color:colors.text}}>Search foods to log</Text>
+   <Text style={s.muted}>Find ingredients and packaged foods with nutrition information.</Text>
+   <FatSecretFoodSearch />
+  </View>
+  <Text style={s.disclaimer}>Online recipes and images are provided by Spoonacular. Nutrition may be unavailable for online dishes. Allergen matching is a guide, not a safety guarantee; always verify ingredient labels and cross-contact.</Text>
   {selected?<View style={s.overlay}><View style={s.modal}>
    <View style={s.detailTop}><Text style={s.eyebrow}>CUSTOMISE YOUR DISH</Text><Pressable onPress={()=>setSelected(null)}><Text style={s.close}>✕</Text></Pressable></View>
    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
