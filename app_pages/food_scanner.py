@@ -1,19 +1,12 @@
-import queue
-import threading
-
-import cv2
 import streamlit as st
-import zxingcpp
-from streamlit_webrtc import webrtc_streamer, WebRtcMode
 
 from services.barcode_service import BarcodeLookupError, lookup_barcode
+from services.browser_barcode import scan_barcode
 from services.nutrition_engine import NUTRIENT_LABELS, nutrients_from_off, scale_nutrients
 
 st.title("Food scanner")
 st.caption("Scan packaged products or enter nutrition details.")
 
-# A single selector is used instead of st.tabs: Streamlit executes every tab's
-# Python code, which was causing the camera to start even when Barcode wasn't selected.
 scanner_mode = st.radio(
     "Choose a scanning method",
     ["Food photo", "Barcode scanner", "Manual nutrition"],
@@ -22,17 +15,14 @@ scanner_mode = st.radio(
     key="ft_scanner_mode",
 )
 
-# Recreate the WebRTC component on each visit to Barcode scanner.
 previous_mode = st.session_state.get("ft_previous_scanner_mode")
 if scanner_mode == "Barcode scanner" and previous_mode != "Barcode scanner":
     st.session_state["ft_camera_session_id"] = st.session_state.get("ft_camera_session_id", 0) + 1
-    # A fresh visit should always start a fresh scan, even if a previous result exists.
     for state_key in (
         "ft_detected_barcode",
         "ft_barcode_product",
         "ft_barcode_code",
         "ft_barcode_error",
-        "ft_last_looked_up_barcode",
     ):
         st.session_state.pop(state_key, None)
 st.session_state["ft_previous_scanner_mode"] = scanner_mode
@@ -52,111 +42,33 @@ if scanner_mode == "Food photo":
 
 elif scanner_mode == "Barcode scanner":
     st.subheader("Live barcode scanner")
-    st.caption("The camera opens automatically. Hold the product barcode steady in the frame.")
+    st.caption("Your phone scans locally in the browser. The camera closes as soon as a barcode is detected.")
 
-    if "ft_barcode_queue" not in st.session_state:
-        st.session_state["ft_barcode_queue"] = queue.Queue(maxsize=1)
-    scan_queue = st.session_state["ft_barcode_queue"]
+    session_id = st.session_state.get("ft_camera_session_id", 0)
+    detected_code = st.session_state.get("ft_detected_barcode")
 
-    # Keep decoding lightweight: inspect one in every five frames at a smaller resolution.
-    decode_state = {"frame_count": 0}
-    decode_lock = threading.Lock()
-    barcode_formats = (
-        zxingcpp.BarcodeFormat.EAN13
-        | zxingcpp.BarcodeFormat.EAN8
-        | zxingcpp.BarcodeFormat.UPCA
-        | zxingcpp.BarcodeFormat.UPCE
-    )
-
-    def video_frame_callback(frame):
-        try:
-            with decode_lock:
-                decode_state["frame_count"] += 1
-                if decode_state["frame_count"] % 5 != 0:
-                    return frame
-
-            image = frame.to_ndarray(format="bgr24")
-            height, width = image.shape[:2]
-            if width > 480:
-                new_height = int(height * (480 / width))
-                image = cv2.resize(image, (480, new_height), interpolation=cv2.INTER_AREA)
-
-            results = zxingcpp.read_barcodes(image, formats=barcode_formats)
-            for result in results:
-                code = "".join(ch for ch in result.text if ch.isdigit())
-                if len(code) in (8, 12, 13, 14):
-                    try:
-                        scan_queue.put_nowait(code)
-                    except queue.Full:
-                        pass
-                    break
-        except Exception:
-            # A bad/blurred frame should not interrupt the camera stream.
-            pass
-        return frame
-
-    # Start automatically on entry; set this to False after a successful barcode detection.
-    webrtc_ctx = webrtc_streamer(
-        key=f"fitnesstrek_live_barcode_{st.session_state.get('ft_camera_session_id', 0)}",
-        mode=WebRtcMode.SENDRECV,
-        video_frame_callback=video_frame_callback,
-        media_stream_constraints={
-            "video": {
-                "facingMode": "environment",
-                "width": {"ideal": 480},
-                "height": {"ideal": 360},
-                "frameRate": {"ideal": 10, "max": 12},
-            },
-            "audio": False,
-        },
-        rtc_configuration={"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]},
-        async_processing=True,
-        desired_playing_state=not bool(st.session_state.get("ft_detected_barcode")),
-    )
-
-    @st.fragment(run_every="750ms")
-    def show_live_scan_result():
-        try:
-            detected_code = scan_queue.get_nowait()
-        except queue.Empty:
-            detected_code = None
-
-        if detected_code and not st.session_state.get("ft_detected_barcode"):
+    if not detected_code:
+        st.caption("Allow camera access when your browser asks. Keep the barcode inside the guide.")
+        detected_code = scan_barcode(key=f"ft_browser_barcode_{session_id}")
+        if detected_code:
             st.session_state["ft_detected_barcode"] = detected_code
             st.rerun()
 
-    if not st.session_state.get("ft_detected_barcode"):
-        show_live_scan_result()
-
-    # Fetch product details after the rerun has stopped the camera.
     detected_code = st.session_state.get("ft_detected_barcode")
     if detected_code and not st.session_state.get("ft_barcode_product") and not st.session_state.get("ft_barcode_error"):
         try:
             with st.spinner("Loading product nutrition…"):
                 st.session_state["ft_barcode_product"] = lookup_barcode(detected_code)
                 st.session_state["ft_barcode_code"] = detected_code
-                st.session_state.pop("ft_barcode_error", None)
         except BarcodeLookupError as exc:
             st.session_state["ft_barcode_error"] = str(exc)
 
-    detected_barcode = st.session_state.get("ft_detected_barcode")
-    if detected_barcode:
-        st.success(f"Barcode detected: {detected_barcode}")
+    if detected_code:
+        st.success(f"Barcode detected: {detected_code}")
         if st.button("Scan again", type="primary", use_container_width=True, key="ft_scan_again"):
-            st.session_state["ft_camera_session_id"] = st.session_state.get("ft_camera_session_id", 0) + 1
-            for state_key in (
-                "ft_detected_barcode",
-                "ft_barcode_product",
-                "ft_barcode_code",
-                "ft_barcode_error",
-                "ft_last_looked_up_barcode",
-            ):
+            st.session_state["ft_camera_session_id"] = session_id + 1
+            for state_key in ("ft_detected_barcode", "ft_barcode_product", "ft_barcode_code", "ft_barcode_error"):
                 st.session_state.pop(state_key, None)
-            while not scan_queue.empty():
-                try:
-                    scan_queue.get_nowait()
-                except queue.Empty:
-                    break
             st.rerun()
 
     if st.session_state.get("ft_barcode_error"):
@@ -180,9 +92,9 @@ elif scanner_mode == "Barcode scanner":
             )
             portion = st.number_input(
                 "Your portion (grams)", min_value=1.0, value=100.0, step=5.0,
-                key="ft_live_barcode_portion_v2",
+                key="ft_live_barcode_portion_v3",
             )
-            if st.button("Calculate my portion", type="primary", key="ft_live_barcode_calculate_v2"):
+            if st.button("Calculate my portion", type="primary", key="ft_live_barcode_calculate_v3"):
                 scaled = scale_nutrients(per_100g, portion)
                 cols = st.columns(min(4, max(1, len(scaled))))
                 for index, (key, value) in enumerate(scaled.items()):
@@ -195,16 +107,15 @@ elif scanner_mode == "Barcode scanner":
                 st.write(product["ingredients_text"])
         st.caption("Product data provided by Open Food Facts. Check the package label for accuracy.")
 
-    with st.expander("Camera issue? Enter barcode manually"):
-        with st.form("barcode_lookup_form_v2"):
+    with st.expander("Camera not working? Enter barcode manually"):
+        with st.form("barcode_lookup_form_v3"):
             manual_barcode = st.text_input("Barcode number", placeholder="Enter 8, 12, 13 or 14 digits")
             manual_lookup = st.form_submit_button("Look up product", use_container_width=True)
         if manual_lookup:
             try:
                 st.session_state["ft_barcode_product"] = lookup_barcode(manual_barcode)
                 st.session_state["ft_barcode_code"] = manual_barcode
-                st.session_state["ft_detected_barcode"] = manual_barcode
-                st.session_state["ft_last_looked_up_barcode"] = manual_barcode
+                st.session_state["ft_detected_barcode"] = "".join(ch for ch in manual_barcode if ch.isdigit())
                 st.session_state.pop("ft_barcode_error", None)
                 st.rerun()
             except BarcodeLookupError as exc:
