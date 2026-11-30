@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box}body{margin:0;padding:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#25243a;background:transparent}
+.wrap{width:100%;overflow:hidden;border:1px solid #e7e5f1;border-radius:16px;background:#fff}
+.preview{position:relative;width:100%;aspect-ratio:4/3;background:#171622;overflow:hidden}
+video{width:100%;height:100%;object-fit:cover;display:block}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.frame{width:78%;height:34%;border:2px solid #b9a7ff;border-radius:12px;box-shadow:0 0 0 999px #0005}
+.status{padding:12px 14px;font-size:14px;line-height:1.4;display:flex;align-items:center;gap:9px}
+.dot{width:8px;height:8px;border-radius:50%;background:#8b70e8;flex:none}
+.error{color:#9c3434}.success{color:#16744a}
+button{border:0;border-radius:10px;background:#7156cf;color:white;padding:10px 14px;font-weight:600;font-size:14px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="preview">
+  <video id="video" autoplay muted playsinline></video>
+  <div class="overlay"><div class="frame"></div></div>
+ </div>
+ <div class="status" id="status"><span class="dot"></span><span id="message">Starting camera…</span></div>
+</div>
+<script>
+(function(){
+ const video=document.getElementById('video'), message=document.getElementById('message'), status=document.getElementById('status');
+ let stream=null, stopped=false, busy=false, readerControls=null, scanTimer=null, lastCode='';
+ function send(type,extra={}){parent.postMessage(Object.assign({isStreamlitMessage:true,type},extra),'*');}
+ function height(){send('streamlit:setFrameHeight',{height:420});}
+ function setStatus(text,kind){message.textContent=text;status.className='status '+(kind||'');}
+ function stopCamera(){
+   stopped=true;
+   if(scanTimer) clearTimeout(scanTimer);
+   if(readerControls && readerControls.stop){try{readerControls.stop()}catch(e){}}
+   readerControls=null;
+   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+   if(video.srcObject){video.srcObject=null;}
+ }
+ function found(raw){
+   if(stopped||lastCode)return;
+   const code=String(raw||'').replace(/\D/g,'');
+   if(![8,12,13,14].includes(code.length))return;
+   lastCode=code; stopCamera(); setStatus('Barcode detected. Loading product…','success');
+   send('streamlit:setComponentValue',{value:code});
+ }
+ async function nativeScan(){
+   const supported=await BarcodeDetector.getSupportedFormats();
+   const wanted=['ean_13','ean_8','upc_a','upc_e','itf','code_128'];
+   const formats=wanted.filter(x=>supported.includes(x));
+   const detector=new BarcodeDetector({formats:formats.length?formats:wanted});
+   async function tick(){
+     if(stopped||busy)return;
+     if(video.readyState>=2){
+       busy=true;
+       try{const codes=await detector.detect(video);if(codes.length){for(const c of codes){found(c.rawValue);if(lastCode)break;}}}
+       catch(e){}
+       busy=false;
+     }
+     if(!stopped)scanTimer=setTimeout(tick,140);
+   }
+   tick();
+ }
+ async function zxingFallback(){
+   setStatus('Preparing compatible scanner…');
+   await new Promise((resolve,reject)=>{
+     const s=document.createElement('script');s.src='https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js';
+     s.onload=resolve;s.onerror=reject;document.head.appendChild(s);
+   });
+   if(!window.ZXing)throw new Error('Scanner library could not load. Use manual barcode entry.');
+   const reader=new ZXing.BrowserMultiFormatReader();
+   readerControls=await reader.decodeFromVideoElement(video,(result,err,controls)=>{
+     readerControls=controls||readerControls;
+     if(result)found(result.getText());
+   });
+ }
+ async function start(){
+   try{
+     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Camera access requires HTTPS and a supported browser.');
+     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:640},height:{ideal:480}}});
+     video.srcObject=stream; await video.play();
+     setStatus('Point the camera at the product barcode.');
+     if('BarcodeDetector' in window){try{await nativeScan();return;}catch(e){/* use fallback */}}
+     await zxingFallback();
+   }catch(e){stopCamera();setStatus(e.message||'Could not open camera. Check browser camera permission.','error');}
+ }
+ window.addEventListener('message',e=>{
+   const d=e.data||{};
+   if(d.type==='streamlit:render'){height();if(!window.__scannerStarted){window.__scannerStarted=true;start();}}
+ });
+ send('streamlit:componentReady',{apiVersion:1});height();
+ window.addEventListener('pagehide',stopCamera);
+})();
+</script>
+</body>
+</html>
