@@ -29,9 +29,14 @@ def add_session_meal(name, meal_type, nutrients, quantity_g, serving_size_g, ser
     if not nutrients or not any(float(value or 0) > 0 for value in nutrients.values()):
         raise ValueError("At least one nutrition value is required.")
 
+    if isinstance(meal_date, str):
+        meal_date_value = date.fromisoformat(meal_date).isoformat()
+    else:
+        meal_date_value = (meal_date or date.today()).isoformat()
+
     entry = {
         "id": str(uuid4()),
-        "meal_date": (meal_date or date.today()).isoformat(),
+        "meal_date": meal_date_value,
         "meal_type": meal_type,
         "food_name": str(name).strip(),
         "quantity_g": round(float(quantity_g), 1),
