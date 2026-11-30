@@ -12,12 +12,12 @@ def packet_weight_grams(product):
     """Read net pack weight in grams, including common multipack labels."""
     import re
     quantity = str(product.get("quantity") or "").lower().replace(",", ".")
-    multi = re.search(r"(\\d+(?:\\.\\d+)?)\\s*[x×]\\s*(\\d+(?:\\.\\d+)?)\\s*(kg|g|grams?)\\b", quantity)
+    multi = re.search(r"(\d+(?:\.\d+)?)\\s*[x×]\\s*(\d+(?:\.\d+)?)\\s*(kg|g|grams?)\\b", quantity)
     if multi:
         count, amount, unit = multi.groups()
         total = float(count) * float(amount)
         return total * 1000 if unit == "kg" else total
-    match = re.search(r"(\\d+(?:\\.\\d+)?)\\s*(kg|g|grams?)\\b", quantity)
+    match = re.search(r"(\d+(?:\.\d+)?)\\s*(kg|g|grams?)\\b", quantity)
     if match:
         amount, unit = match.groups()
         value = float(amount)
