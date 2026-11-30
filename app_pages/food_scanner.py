@@ -2,7 +2,6 @@ import streamlit as st
 
 from services.barcode_service import BarcodeLookupError, lookup_barcode
 from services.browser_barcode import scan_barcode
-from services.food_search import search_food_suggestions
 from services.browser_ocr import scan_nutrition_label
 from services.nutrition_label_ocr import extract_nutrition
 from services.nutrition_engine import (
@@ -187,64 +186,10 @@ else:
     st.divider()
     st.subheader("Review and confirm nutrition")
     st.caption("Check the serving basis on the package. Correct any value before calculating.")
-    st.markdown("**Food details**")
-    st.caption("Start typing to find matching foods. You can also enter homemade or unlisted foods yourself.")
-
-    st.caption("Start typing to find matching foods. Select a database result to fill any available nutrition values, or enter everything yourself.")
-
-    food_query = st.text_input(
-        "Search food",
-        placeholder="Start typing: banana, oats, paneer, milk…",
-        key="ft_food_search_query",
-    )
-    suggestions = search_food_suggestions(food_query) if len(food_query.strip()) >= 2 else []
-    suggestion_lookup = {item["label"]: item for item in suggestions}
-    suggestion_options = ["— Choose a matching food (optional) —"] + list(suggestion_lookup)
-    selected_suggestion = st.selectbox(
-        "Live food suggestions",
-        suggestion_options,
-        key="ft_food_suggestion_choice",
-        help="Suggestions come from Open Food Facts. Results and nutrition completeness vary by product.",
-    )
-
-    if selected_suggestion != suggestion_options[0]:
-        selected_item = suggestion_lookup[selected_suggestion]
-        product = selected_item["product"]
-        if st.session_state.get("ft_manual_last_selected") != selected_suggestion:
-            selected_nutrients = nutrients_from_off(product)
-            selected_serving, selected_serving_label = nutrients_for_packet_serving(product)
-            base_values = selected_serving or selected_nutrients
-            base_label = selected_serving_label if selected_serving else "Per 100 g"
-            st.session_state["ft_manual_selected_name"] = selected_item["name"]
-            st.session_state["ft_manual_selected_details"] = selected_item["brand"]
-            st.session_state["ft_manual_food_name"] = selected_item["name"]
-            st.session_state["ft_manual_food_details"] = selected_item["brand"]
-            serving_quantity = product.get("serving_quantity")
-            try:
-                basis = float(serving_quantity) if serving_quantity else 100.0
-            except (TypeError, ValueError):
-                basis = 100.0
-            st.session_state["ft_manual_selected_basis"] = basis if basis > 0 else 100.0
-            st.session_state["ft_manual_serving_size"] = st.session_state["ft_manual_selected_basis"]
-            for nutrient_key in NUTRIENT_LABELS:
-                st.session_state[f"ft_manual_{nutrient_key}"] = float(base_values.get(nutrient_key, 0.0))
-            st.session_state["ft_manual_source_label"] = base_label
-            st.session_state["ft_manual_last_selected"] = selected_suggestion
-        if product.get("image_url"):
-            st.image(product["image_url"], width=110, caption="Product image from Open Food Facts")
-        st.caption(f"Nutrition source basis: {st.session_state.get('ft_manual_source_label', 'Database values')}. Please verify values against your package.")
-
     food_name = st.text_input(
         "Food name",
-        value=st.session_state.get("ft_manual_selected_name", food_query),
         key="ft_manual_food_name",
         placeholder="e.g. Homemade paneer bhurji",
-    )
-    food_details = st.text_input(
-        "Details (optional)",
-        value=st.session_state.get("ft_manual_selected_details", ""),
-        key="ft_manual_food_details",
-        placeholder="Brand, flavour, recipe or preparation",
     )
 
     st.markdown("**Serving and quantity**")
@@ -317,7 +262,6 @@ else:
             totals = {key: round(value * multiplier, 2) for key, value in entered.items() if value > 0}
             st.session_state["ft_manual_calculation"] = {
                 "name": food_name.strip(),
-                "details": food_details.strip(),
                 "serving_size": serving_size,
                 "servings_eaten": servings_eaten,
                 "eaten_grams": eaten_grams,
@@ -328,8 +272,6 @@ else:
     if result:
         st.divider()
         st.markdown(f"### {result['name']}")
-        if result["details"]:
-            st.caption(result["details"])
         st.success(
             f"Calculated for {result['eaten_grams']:g} g "
             f"({result['servings_eaten']:g} serving equivalent)"
