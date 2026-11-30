@@ -41,6 +41,30 @@ def show_nutrients(values):
         st.table(rows)
 
 
+def add_to_diary(name, nutrients, quantity_g, serving_size_g, servings, key):
+    from services.session_diary import add_session_meal
+
+    st.markdown("**Add this food to your diary**")
+    meal_type = st.selectbox(
+        "Meal",
+        ["Breakfast", "Lunch", "Dinner", "Snack"],
+        key=f"{key}_meal_type",
+    )
+    if st.button("＋ Add to meal diary", type="primary", use_container_width=True, key=f"{key}_save"):
+        try:
+            add_session_meal(
+                name=name,
+                meal_type=meal_type,
+                nutrients=nutrients,
+                quantity_g=quantity_g,
+                serving_size_g=serving_size_g,
+                servings=servings,
+            )
+            st.success(f"Added {name} to {meal_type}.")
+        except Exception as exc:
+            st.error(f"Could not add this food: {exc}")
+
+
 st.title("Food scanner")
 st.caption("Identify food, scan a barcode, or read a nutrition label from a photo.")
 
@@ -277,7 +301,15 @@ else:
             f"({result['servings_eaten']:g} serving equivalent)"
         )
         show_nutrients(result["nutrients"])
-        st.caption("Calculation preview only. Meal-log saving will be connected with the account database.")
+        add_to_diary(
+            name=result["name"],
+            nutrients=result["nutrients"],
+            quantity_g=result["eaten_grams"],
+            serving_size_g=result["serving_size"],
+            servings=result["servings_eaten"],
+            key="ft_manual_result",
+        )
+        st.caption("Saved entries are temporary until account login and permanent storage are enabled.")
 
 st.divider()
 st.caption("OCR is an assistive reader, not a guarantee. Always compare the extracted values with the printed label before calculating.")
