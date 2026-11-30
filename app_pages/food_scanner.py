@@ -80,7 +80,7 @@ elif scanner_mode == "Barcode scanner":
             pass
         return frame
 
-    # desired_playing starts the camera as soon as this selected mode is rendered.
+    # Start automatically on entry; set this to False after a successful barcode detection.
     webrtc_ctx = webrtc_streamer(
         key="fitnesstrek_live_barcode_v2",
         mode=WebRtcMode.SENDRECV,
@@ -96,7 +96,7 @@ elif scanner_mode == "Barcode scanner":
         },
         rtc_configuration={"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]},
         async_processing=True,
-        desired_playing_state=True,
+        desired_playing_state=not bool(st.session_state.get("ft_detected_barcode")),
     )
 
     @st.fragment(run_every="500ms")
@@ -120,8 +120,25 @@ elif scanner_mode == "Barcode scanner":
 
     show_live_scan_result()
 
-    if st.session_state.get("ft_detected_barcode"):
-        st.success(f"Barcode detected: {st.session_state['ft_detected_barcode']}")
+    detected_barcode = st.session_state.get("ft_detected_barcode")
+    if detected_barcode:
+        st.success(f"Barcode detected: {detected_barcode}")
+        if st.button("Scan again", type="primary", use_container_width=True, key="ft_scan_again"):
+            for state_key in (
+                "ft_detected_barcode",
+                "ft_barcode_product",
+                "ft_barcode_code",
+                "ft_barcode_error",
+                "ft_last_looked_up_barcode",
+            ):
+                st.session_state.pop(state_key, None)
+            while not scan_queue.empty():
+                try:
+                    scan_queue.get_nowait()
+                except queue.Empty:
+                    break
+            st.rerun()
+
     if st.session_state.get("ft_barcode_error"):
         st.warning(st.session_state["ft_barcode_error"])
 
