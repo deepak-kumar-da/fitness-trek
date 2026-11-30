@@ -39,7 +39,7 @@ video{width:100%;height:100%;object-fit:cover;display:block}
  const modeButtons=[...document.querySelectorAll('.mode')];
  let stream=null,mode='food',busy=false,stopped=false,detector=null,reader=null,readerControls=null,scanTimer=null,seenCode='';
  function send(type,extra={}){parent.postMessage(Object.assign({isStreamlitMessage:true,type},extra),'*');}
- function resize(){send('streamlit:setFrameHeight',{height:610});}
+ function resize(){send('streamlit:setFrameHeight',{height:640});}
  function say(text,kind=''){status.textContent=text;status.className='status '+kind;}
  function stopReader(){if(scanTimer)clearTimeout(scanTimer);scanTimer=null;if(readerControls&&readerControls.stop){try{readerControls.stop()}catch(e){}}readerControls=null;}
  function stopCamera(){stopped=true;stopReader();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;}
