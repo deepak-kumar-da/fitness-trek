@@ -12,12 +12,12 @@ def packet_weight_grams(product):
     """Read net pack weight in grams, including common multipack labels."""
     import re
     quantity = str(product.get("quantity") or "").lower().replace(",", ".")
-    multi = re.search(r"(\d+(?:\.\d+)?)\\s*[x×]\\s*(\d+(?:\.\d+)?)\\s*(kg|g|grams?)\\b", quantity)
+    multi = re.search(r"(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(kg|g|grams?)\b", quantity)
     if multi:
         count, amount, unit = multi.groups()
         total = float(count) * float(amount)
         return total * 1000 if unit == "kg" else total
-    match = re.search(r"(\d+(?:\.\d+)?)\\s*(kg|g|grams?)\\b", quantity)
+    match = re.search(r"(\d+(?:\.\d+)?)\s*(kg|g|grams?)\b", quantity)
     if match:
         amount, unit = match.groups()
         value = float(amount)
@@ -107,11 +107,14 @@ elif scanner_mode == "Barcode scanner":
         pack_nutrients = scale_nutrients(per_100g, pack_weight) if pack_weight and per_100g else {}
 
         def show_nutrients(values):
-            metric_items = list(values.items())
-            cols = st.columns(min(4, max(1, len(metric_items))))
-            for index, (key, value) in enumerate(metric_items):
-                with cols[index % len(cols)]:
-                    st.metric(NUTRIENT_LABELS.get(key, key), value)
+            rows = []
+            for key, value in values.items():
+                label = NUTRIENT_LABELS.get(key, key)
+                unit = "kcal" if key == "calories" else "g"
+                rounded = round(float(value)) if key == "calories" else round(float(value), 1)
+                rows.append({"Nutrient": label, "Amount": f"{rounded:g} {unit}"})
+            if rows:
+                st.table(rows)
 
         if serving_nutrients or per_100g or pack_nutrients:
             tab_labels = ["Per serving", "Per 100 g", "Whole packet"]
