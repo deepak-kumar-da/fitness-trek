@@ -4,9 +4,25 @@ from services.barcode_service import BarcodeLookupError, lookup_barcode
 from services.browser_barcode import scan_barcode
 from services.nutrition_engine import (
     NUTRIENT_LABELS, nutrients_for_packet_serving,
-    nutrients_from_off, packet_weight_grams, scale_nutrients,
+    nutrients_from_off, scale_nutrients,
 )
 
+
+def packet_weight_grams(product):
+    """Read net pack weight in grams, including common multipack labels."""
+    import re
+    quantity = str(product.get("quantity") or "").lower().replace(",", ".")
+    multi = re.search(r"(\\d+(?:\\.\\d+)?)\\s*[x×]\\s*(\\d+(?:\\.\\d+)?)\\s*(kg|g|grams?)\\b", quantity)
+    if multi:
+        count, amount, unit = multi.groups()
+        total = float(count) * float(amount)
+        return total * 1000 if unit == "kg" else total
+    match = re.search(r"(\\d+(?:\\.\\d+)?)\\s*(kg|g|grams?)\\b", quantity)
+    if match:
+        amount, unit = match.groups()
+        value = float(amount)
+        return value * 1000 if unit == "kg" else value
+    return None
 st.title("Food scanner")
 st.caption("Scan packaged products or enter nutrition details.")
 
