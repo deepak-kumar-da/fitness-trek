@@ -89,7 +89,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "detail") {
       const foodId = String(input.foodId || "").trim();
-      if (!/^\\d+$/.test(foodId)) return json({ error: "A valid food ID is required." }, 400);
+      if (!/^\d+$/.test(foodId)) return json({ error: "A valid food ID is required." }, 400);
       const result = await callFatSecret({ method: "food.get", food_id: foodId });
       return json({ data: result.food || null });
     }
