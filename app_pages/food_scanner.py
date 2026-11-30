@@ -26,6 +26,15 @@ scanner_mode = st.radio(
 previous_mode = st.session_state.get("ft_previous_scanner_mode")
 if scanner_mode == "Barcode scanner" and previous_mode != "Barcode scanner":
     st.session_state["ft_camera_session_id"] = st.session_state.get("ft_camera_session_id", 0) + 1
+    # A fresh visit should always start a fresh scan, even if a previous result exists.
+    for state_key in (
+        "ft_detected_barcode",
+        "ft_barcode_product",
+        "ft_barcode_code",
+        "ft_barcode_error",
+        "ft_last_looked_up_barcode",
+    ):
+        st.session_state.pop(state_key, None)
 st.session_state["ft_previous_scanner_mode"] = scanner_mode
 
 if scanner_mode == "Food photo":
@@ -116,7 +125,8 @@ elif scanner_mode == "Barcode scanner":
             st.session_state["ft_detected_barcode"] = detected_code
             st.rerun()
 
-    show_live_scan_result()
+    if not st.session_state.get("ft_detected_barcode"):
+        show_live_scan_result()
 
     # Fetch product details after the rerun has stopped the camera.
     detected_code = st.session_state.get("ft_detected_barcode")
