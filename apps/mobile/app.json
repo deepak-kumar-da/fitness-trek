@@ -1,0 +1,9 @@
+{
+  "expo":{
+    "name":"FitnessTrek","slug":"fitnesstrek","scheme":"fitnesstrek","version":"0.1.0","orientation":"portrait","userInterfaceStyle":"automatic","newArchEnabled":true,
+    "ios":{"supportsTablet":true,"bundleIdentifier":"com.deepakkumar.fitnesstrek"},
+    "android":{"package":"com.deepakkumar.fitnesstrek","adaptiveIcon":{"backgroundColor":"#F4F0FF"}},
+    "web":{"bundler":"metro","output":"static"},
+    "plugins":["expo-router"],"experiments":{"typedRoutes":true}
+  }
+}
