@@ -54,7 +54,7 @@ video{width:100%;height:100%;object-fit:cover;display:block}
   else say(mode==='food'?'Food mode: frame your meal and capture a photo.':'Food label mode: frame the complete nutrition table and capture.');
  }
  modeButtons.forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
- function deliver(value){send('streamlit:setComponentValue',{value});}
+ function deliver(value){value.event_id=String(Date.now())+'-'+Math.random().toString(36).slice(2);send('streamlit:setComponentValue',{value});}
  function found(raw){
   if(stopped||seenCode||mode!=='barcode')return;
   const code=String(raw||'').replace(/\D/g,'');
