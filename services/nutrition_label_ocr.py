@@ -7,30 +7,30 @@ from __future__ import annotations
 import re
 
 
-NUMBER = r"(\\d+(?:[.,]\\d+)?)"
+NUMBER = r"(\d+(?:[.,]\d+)?)"
 PATTERNS = {
     "calories": [
-        rf"(?:energy|calories?)\\s*[:：-]?\\s*{NUMBER}\\s*(kcal|cal)?",
+        rf"(?:energy|calories?)\s*[:：-]?\s*{NUMBER}\s*(kcal|kj|cal)?",
     ],
-    "protein_g": [rf"protein\\s*[:：-]?\\s*{NUMBER}\\s*g?"],
+    "protein_g": [rf"protein\s*[:：-]?\s*{NUMBER}\s*g?"],
     "carbs_g": [
-        rf"(?:total\\s+)?carbohydrates?\\s*[:：-]?\\s*{NUMBER}\\s*g?",
-        rf"carbs?\\s*[:：-]?\\s*{NUMBER}\\s*g?",
+        rf"(?:total\s+)?carbohydrates?\s*[:：-]?\s*{NUMBER}\s*g?",
+        rf"carbs?\s*[:：-]?\s*{NUMBER}\s*g?",
     ],
-    "fat_g": [rf"(?:total\\s+)?fat\\s*[:：-]?\\s*{NUMBER}\\s*g?"],
-    "fiber_g": [rf"(?:dietary\\s+)?fib(?:er|re)\\s*[:：-]?\\s*{NUMBER}\\s*g?"],
-    "sugar_g": [rf"(?:total\\s+)?sugars?\\s*[:：-]?\\s*{NUMBER}\\s*g?"],
+    "fat_g": [rf"(?:total\s+)?fat\s*[:：-]?\s*{NUMBER}\s*g?"],
+    "fiber_g": [rf"(?:dietary\s+)?fib(?:er|re)\s*[:：-]?\s*{NUMBER}\s*g?"],
+    "sugar_g": [rf"(?:total\s+)?sugars?\s*[:：-]?\s*{NUMBER}\s*g?"],
     "saturated_fat_g": [
-        rf"(?:saturated|sat\\.?\\s*fat)\\s*(?:fat)?\\s*[:：-]?\\s*{NUMBER}\\s*g?"
+        rf"(?:saturated|sat\.?\s*fat)\s*(?:fat)?\s*[:：-]?\s*{NUMBER}\s*g?"
     ],
-    "salt_g": [rf"salt\\s*[:：-]?\\s*{NUMBER}\\s*(mg|g)?"],
+    "salt_g": [rf"salt\s*[:：-]?\s*{NUMBER}\s*(mg|g)?"],
 }
 
 
 def extract_nutrition(text: str) -> dict[str, float]:
     """Extract likely label values; ambiguous or absent values are left blank."""
     normalized = str(text or "").lower().replace("|", " ")
-    normalized = re.sub(r"[\\t ]+", " ", normalized)
+    normalized = re.sub(r"[\t ]+", " ", normalized)
     found: dict[str, float] = {}
 
     for key, patterns in PATTERNS.items():
@@ -53,7 +53,7 @@ def extract_nutrition(text: str) -> dict[str, float]:
 
     # Some labels list sodium rather than salt. Convert sodium to salt equivalent.
     if "salt_g" not in found:
-        sodium = re.search(rf"sodium\\s*[:：-]?\\s*{NUMBER}\\s*(mg|g)?", normalized, re.I)
+        sodium = re.search(rf"sodium\s*[:：-]?\s*{NUMBER}\s*(mg|g)?", normalized, re.I)
         if sodium:
             try:
                 amount = float(sodium.group(1).replace(",", "."))
