@@ -16,10 +16,11 @@ export default function TabLayout() {
       tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
     }}>
       <Tabs.Screen name="index" options={{ title: "Tracker", tabBarIcon: ({ focused }) => glyph("⌂", focused) }} />
-      <Tabs.Screen name="fasting" options={{ title: "Fasting", tabBarIcon: ({ focused }) => glyph("◷", focused) }} />
+      <Tabs.Screen name="workouts" options={{ title: "Workouts", tabBarIcon: ({ focused }) => glyph("⚒", focused) }} />
       <Tabs.Screen name="scan" options={{ title: "Scan", tabBarIcon: ({ focused }) => glyph("◎", focused) }} />
       <Tabs.Screen name="recipes" options={{ title: "Recipes", tabBarIcon: ({ focused }) => glyph("♡", focused) }} />
       <Tabs.Screen name="progress" options={{ title: "Progress", tabBarIcon: ({ focused }) => glyph("⌁", focused) }} />
+      <Tabs.Screen name="fasting" options={{ href: null }} />
     </Tabs>
   );
 }
