@@ -3,6 +3,8 @@ import streamlit as st
 from services.barcode_service import BarcodeLookupError, lookup_barcode
 from services.browser_barcode import scan_barcode
 from services.food_search import search_food_suggestions
+from services.browser_ocr import scan_nutrition_label
+from services.nutrition_label_ocr import extract_nutrition
 from services.nutrition_engine import (
     NUTRIENT_LABELS,
     nutrients_for_packet_serving,
@@ -41,24 +43,24 @@ def show_nutrients(values):
 
 
 st.title("Food scanner")
-st.caption("Scan a packaged product or enter its nutrition details manually.")
+st.caption("Identify food, scan a barcode, or read a nutrition label from a photo.")
 
 scanner_mode = st.radio(
     "Choose a method",
-    ["Food photo", "Barcode scanner", "Manual entry"],
+    ["Food", "Barcode", "Food label"],
     horizontal=True,
     label_visibility="collapsed",
-    key="ft_scanner_mode",
+    key="ft_scanner_mode_v2",
 )
 
 previous_mode = st.session_state.get("ft_previous_scanner_mode")
-if scanner_mode == "Barcode scanner" and previous_mode != "Barcode scanner":
+if scanner_mode == "Barcode" and previous_mode != "Barcode":
     st.session_state["ft_camera_session_id"] = st.session_state.get("ft_camera_session_id", 0) + 1
     for state_key in ("ft_detected_barcode", "ft_barcode_product", "ft_barcode_code", "ft_barcode_error"):
         st.session_state.pop(state_key, None)
 st.session_state["ft_previous_scanner_mode"] = scanner_mode
 
-if scanner_mode == "Food photo":
+if scanner_mode == "Food":
     st.subheader("Food photo")
     photo = st.file_uploader(
         "Choose a food photo",
@@ -71,7 +73,7 @@ if scanner_mode == "Food photo":
     else:
         st.caption("Food-photo recognition will be added in a later update.")
 
-elif scanner_mode == "Barcode scanner":
+elif scanner_mode == "Barcode":
     st.subheader("Live barcode scanner")
     st.caption("Your phone scans locally in the browser. The camera closes as soon as a barcode is detected.")
 
@@ -155,7 +157,95 @@ elif scanner_mode == "Barcode scanner":
                 st.error(str(exc))
 
 else:
-    st.subheader("Build your food entry")
+    st.subheader("Food label scanner")
+    st.caption("Take a photo of the nutrition table or upload one. FitnessTrek reads the text and pre-fills editable values for your review.")
+
+    ocr_text = scan_nutrition_label(key="ft_nutrition_label_ocr_v2")
+    if ocr_text and ocr_text != st.session_state.get("ft_manual_last_ocr_text"):
+        extracted_values = extract_nutrition(ocr_text)
+        st.session_state["ft_manual_last_ocr_text"] = ocr_text
+        st.session_state["ft_manual_ocr_values"] = extracted_values
+        for nutrient_key, amount in extracted_values.items():
+            st.session_state[f"ft_manual_{nutrient_key}"] = float(amount)
+        st.session_state["ft_manual_source_label"] = "Extracted from your nutrition-label photo — please verify"
+        if extracted_values:
+            st.session_state["ft_manual_ocr_notice"] = f"Read {len(extracted_values)} nutrition values. Review and correct them below."
+        else:
+            st.session_state["ft_manual_ocr_notice"] = "The photo was read, but nutrition values could not be identified reliably. Enter them manually below."
+
+    if ocr_text:
+        extracted_values = st.session_state.get("ft_manual_ocr_values", {})
+        if extracted_values:
+            st.success(st.session_state.get("ft_manual_ocr_notice", "Nutrition values extracted. Please review them."))
+        else:
+            st.warning(st.session_state.get("ft_manual_ocr_notice", "No nutrition values detected."))
+        with st.expander("See text read from the photo"):
+            st.text(ocr_text)
+    else:
+        st.info("Choose or take a clear, straight-on photo showing the complete nutrition table. Automatic reading starts after you select the image.")
+
+    st.divider()
+    st.subheader("Review and confirm nutrition")
+    st.caption("Check the serving basis on the package. Correct any value before calculating.")
+    st.markdown("**Food details**")
+    st.caption("Start typing to find matching foods. You can also enter homemade or unlisted foods yourself.")
+
+    food_query = st.text_input(
+        "Search food",
+        placeholder="Start typing: banana, oats, paneer, milk…",
+        key="ft_food_search_query",
+    )
+    suggestions = search_food_suggestions(food_query) if len(food_query.strip()) >= 2 else []
+    suggestion_lookup = {item["label"]: item for item in suggestions}
+    suggestion_options = ["— Choose a matching food (optional) —"] + list(suggestion_lookup)
+    selected_suggestion = st.selectbox(
+        "Live food suggestions",
+        suggestion_options,
+        key="ft_food_suggestion_choice",
+        help="Suggestions come from Open Food Facts. Results and nutrition completeness vary by product.",
+    )
+
+    if selected_suggestion != suggestion_options[0]:
+        selected_item = suggestion_lookup[selected_suggestion]
+        product = selected_item["product"]
+        if st.session_state.get("ft_manual_last_selected") != selected_suggestion:
+            selected_nutrients = nutrients_from_off(product)
+            selected_serving, selected_serving_label = nutrients_for_packet_serving(product)
+            base_values = selected_serving or selected_nutrients
+            base_label = selected_serving_label if selected_serving else "Per 100 g"
+            st.session_state["ft_manual_selected_name"] = selected_item["name"]
+            st.session_state["ft_manual_selected_details"] = selected_item["brand"]
+            st.session_state["ft_manual_food_name"] = selected_item["name"]
+            st.session_state["ft_manual_food_details"] = selected_item["brand"]
+            serving_quantity = product.get("serving_quantity")
+            try:
+                basis = float(serving_quantity) if serving_quantity else 100.0
+            except (TypeError, ValueError):
+                basis = 100.0
+            st.session_state["ft_manual_selected_basis"] = basis if basis > 0 else 100.0
+            st.session_state["ft_manual_serving_size"] = st.session_state["ft_manual_selected_basis"]
+            for nutrient_key in NUTRIENT_LABELS:
+                st.session_state[f"ft_manual_{nutrient_key}"] = float(base_values.get(nutrient_key, 0.0))
+            st.session_state["ft_manual_source_label"] = base_label
+            st.session_state["ft_manual_last_selected"] = selected_suggestion
+        if product.get("image_url"):
+            st.image(product["image_url"], width=110, caption="Product image from Open Food Facts")
+        st.caption(f"Nutrition source basis: {st.session_state.get('ft_manual_source_label', 'Database values')}. Please verify values against your package.")
+
+    food_name = st.text_input(
+        "Food name",
+        value=st.session_state.get("ft_manual_selected_name", food_query),
+        key="ft_manual_food_name",
+        placeholder="e.g. Homemade paneer bhurji",
+    )
+    food_details = st.text_input(
+        "Details (optional)",
+        value=st.session_state.get("ft_manual_selected_details", ""),
+        key="ft_manual_food_details",
+        placeholder="Brand, flavour, recipe or preparation",
+    )
+
+    st.markdown("**Serving and quantity**")
     st.caption("Start typing to find matching foods. Select a database result to fill any available nutrition values, or enter everything yourself.")
 
     food_query = st.text_input(
@@ -213,16 +303,6 @@ else:
         placeholder="Brand, flavour, recipe or preparation",
     )
 
-    meal_photo = st.file_uploader(
-        "Add a food photo (optional)",
-        type=["png", "jpg", "jpeg", "webp"],
-        key="ft_manual_meal_photo",
-        help="Keep a visual record of the meal. The photo is not currently used to estimate nutrients.",
-    )
-    if meal_photo:
-        st.image(meal_photo, caption="Meal photo preview", use_container_width=True)
-        st.info("Photo recognition is not connected yet. Nutrition below will come from your selected suggestion or manual values.")
-
     st.markdown("**Serving and quantity**")
     serving_default = float(st.session_state.get("ft_manual_selected_basis", 100.0))
     serving_size = st.number_input(
@@ -260,8 +340,8 @@ else:
         multiplier = eaten_grams / serving_size
         servings_eaten = multiplier
 
-    st.markdown("**Nutrition for the basis shown above**")
-    st.caption("Values are prefilled when the selected database product has nutrition data. You can edit every field.")
+    st.markdown("**Nutrition values to confirm**")
+    st.caption(st.session_state.get("ft_manual_source_label", "Enter values from the package label or select a food suggestion.") + " All fields remain editable.")
     c1, c2 = st.columns(2)
     nutrient_fields = [
         ("calories", "Calories (kcal)", 5.0),
@@ -314,4 +394,4 @@ else:
         st.caption("Calculation preview only. Meal-log saving will be connected with the account database.")
 
 st.divider()
-st.caption("Use values from the same serving basis shown on the food label. Nutrition estimates may vary by brand and preparation.")
+st.caption("OCR is an assistive reader, not a guarantee. Always compare the extracted values with the printed label before calculating.")
