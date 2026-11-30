@@ -22,6 +22,7 @@ export default function TabLayout() {
       <Tabs.Screen name="progress" options={{ title: "Progress", tabBarIcon: ({ focused }) => glyph("⌁", focused) }} />
       <Tabs.Screen name="ai" options={{ title: "AI Coach", tabBarIcon: ({ focused }) => glyph("✦", focused) }} />
       <Tabs.Screen name="fasting" options={{ href: null }} />
+      <Tabs.Screen name="profile" options={{ href: null }} />
     </Tabs>
   );
 }
