@@ -2,6 +2,8 @@ import streamlit as st
 
 from services.barcode_service import BarcodeLookupError, lookup_barcode
 from services.browser_barcode import scan_barcode
+from services.browser_ocr import scan_nutrition_label
+from services.nutrition_label_ocr import extract_nutrition
 from services.nutrition_engine import (
     NUTRIENT_LABELS, nutrients_for_packet_serving,
     nutrients_from_off, scale_nutrients,
@@ -28,7 +30,7 @@ st.caption("Scan packaged products or enter nutrition details.")
 
 scanner_mode = st.radio(
     "Choose a scanning method",
-    ["Food photo", "Barcode scanner", "Manual nutrition"],
+    ["Food photo", "Barcode scanner", "Nutrition label", "Manual nutrition"],
     horizontal=True,
     label_visibility="collapsed",
     key="ft_scanner_mode",
@@ -158,6 +160,60 @@ elif scanner_mode == "Barcode scanner":
                 st.rerun()
             except BarcodeLookupError as exc:
                 st.error(str(exc))
+
+elif scanner_mode == "Nutrition label":
+    st.subheader("Scan a nutrition label")
+    st.caption("Photograph the nutrition table. OCR reads the text in your browser; always verify the extracted amounts against the packet.")
+
+    if "ft_label_ocr_text" not in st.session_state:
+        st.session_state["ft_label_ocr_text"] = None
+    ocr_text = scan_nutrition_label(key="ft_nutrition_label_ocr")
+    if ocr_text:
+        st.session_state["ft_label_ocr_text"] = ocr_text
+
+    if st.session_state.get("ft_label_ocr_text"):
+        raw_text = st.session_state["ft_label_ocr_text"]
+        extracted = extract_nutrition(raw_text)
+        with st.expander("View text read from the image"):
+            st.text(raw_text)
+        if not extracted:
+            st.warning("I couldn't confidently identify nutrient amounts. Try a sharper, straight-on photo with the full nutrition table visible, or enter the values manually.")
+        else:
+            st.success(f"Found {len(extracted)} possible nutrient values. Please check and correct them below.")
+            label_food = st.text_input("Food name", key="ft_ocr_food_name", placeholder="e.g. Greek yogurt")
+            base_amount = st.number_input("Label basis (g)", min_value=1.0, value=100.0, step=1.0, key="ft_ocr_base")
+            portion_amount = st.number_input("Amount you ate (g)", min_value=1.0, value=100.0, step=5.0, key="ft_ocr_portion")
+            edited = {}
+            nutrient_order = list(NUTRIENT_LABELS)
+            cols = st.columns(2)
+            for index, nutrient in enumerate(nutrient_order):
+                with cols[index % 2]:
+                    default_value = float(extracted.get(nutrient, 0.0))
+                    edited[nutrient] = st.number_input(
+                        NUTRIENT_LABELS[nutrient],
+                        min_value=0.0,
+                        value=default_value,
+                        step=1.0 if nutrient == "calories" else 0.1,
+                        key=f"ft_ocr_{nutrient}",
+                    )
+            if st.button("Confirm values & calculate", type="primary", use_container_width=True, key="ft_ocr_confirm"):
+                if not label_food.strip():
+                    st.error("Enter the food name before confirming.")
+                else:
+                    factor = portion_amount / base_amount
+                    calculated = {key: round(value * factor, 1) for key, value in edited.items() if value > 0}
+                    st.session_state["ft_ocr_calculated"] = calculated
+                    st.session_state["ft_ocr_calculated_name"] = label_food.strip()
+                    st.session_state["ft_ocr_calculated_portion"] = portion_amount
+            if st.session_state.get("ft_ocr_calculated"):
+                st.markdown(f"**Nutrition for {st.session_state['ft_ocr_calculated_name']} · {st.session_state['ft_ocr_calculated_portion']:g} g**")
+                show_values = st.session_state["ft_ocr_calculated"]
+                st.table([{"Nutrient": NUTRIENT_LABELS[k], "Amount": f"{v:g} {'kcal' if k == 'calories' else 'g'}"} for k, v in show_values.items()])
+                st.caption("Review complete. Meal saving will be connected with the account and meal-log database.")
+        if st.button("Scan another label", key="ft_ocr_reset"):
+            for state_key in ("ft_label_ocr_text", "ft_ocr_calculated", "ft_ocr_calculated_name", "ft_ocr_calculated_portion"):
+                st.session_state.pop(state_key, None)
+            st.rerun()
 
 else:
     st.subheader("Enter nutrition from a food label")
