@@ -11,6 +11,18 @@ def get_session_meals():
     return st.session_state.setdefault(SESSION_KEY, [])
 
 
+def meal_type_for_hour(hour):
+    """Choose a meal slot from the user's device-local capture hour."""
+    hour = int(hour) % 24
+    if 5 <= hour < 11:
+        return "Breakfast"
+    if 11 <= hour < 16:
+        return "Lunch"
+    if 16 <= hour < 22:
+        return "Dinner"
+    return "Snack"
+
+
 def add_session_meal(name, meal_type, nutrients, quantity_g, serving_size_g, servings, meal_date=None):
     if not str(name).strip():
         raise ValueError("Food name is required.")
