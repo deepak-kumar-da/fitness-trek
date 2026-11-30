@@ -2,7 +2,7 @@ import streamlit as st
 
 from services.barcode_service import BarcodeLookupError, lookup_barcode
 from services.browser_barcode import scan_barcode
-from services.nutrition_engine import NUTRIENT_LABELS, nutrients_from_off, scale_nutrients
+from services.nutrition_engine import NUTRIENT_LABELS, nutrients_for_packet_serving
 
 st.title("Food scanner")
 st.caption("Scan packaged products or enter nutrition details.")
@@ -82,24 +82,15 @@ elif scanner_mode == "Barcode scanner":
         product_meta = [x for x in [product.get("brands"), product.get("quantity")] if x]
         if product_meta:
             st.caption(" · ".join(product_meta))
-        per_100g = nutrients_from_off(product)
-        if per_100g:
-            st.markdown("**Nutrition per 100 g**")
-            st.dataframe(
-                [{"Nutrient": NUTRIENT_LABELS[k], "Amount": v} for k, v in per_100g.items()],
-                hide_index=True,
-                use_container_width=True,
-            )
-            portion = st.number_input(
-                "Your portion (grams)", min_value=1.0, value=100.0, step=5.0,
-                key="ft_live_barcode_portion_v3",
-            )
-            if st.button("Calculate my portion", type="primary", key="ft_live_barcode_calculate_v3"):
-                scaled = scale_nutrients(per_100g, portion)
-                cols = st.columns(min(4, max(1, len(scaled))))
-                for index, (key, value) in enumerate(scaled.items()):
-                    with cols[index % len(cols)]:
-                        st.metric(NUTRIENT_LABELS[key], value)
+        serving_nutrients, serving_label = nutrients_for_packet_serving(product)
+        if serving_nutrients:
+            st.markdown(f"**{serving_label}**")
+            metric_items = list(serving_nutrients.items())
+            cols = st.columns(min(4, max(1, len(metric_items))))
+            for index, (key, value) in enumerate(metric_items):
+                with cols[index % len(cols)]:
+                    st.metric(NUTRIENT_LABELS.get(key, key), value)
+            st.caption("Uses the product's listed serving values where available, or calculates from its declared serving size.")
         else:
             st.warning("No nutrition values are available for this product listing.")
         if product.get("ingredients_text"):
