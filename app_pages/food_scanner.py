@@ -1,6 +1,6 @@
 import streamlit as st
 
-from services.barcode_service import BarcodeLookupError, lookup_barcode
+from services.barcode_service import BarcodeLookupError, decode_barcode_image, lookup_barcode
 from services.nutrition_engine import NUTRIENT_LABELS, nutrients_from_off, scale_nutrients
 
 st.title("Food scanner")
@@ -33,18 +33,41 @@ with tab_photo:
         st.caption("Upload a clear photo of your meal. Recognition is coming in a later phase.")
 
 with tab_barcode:
-    st.subheader("Find a packaged food")
-    st.caption("Enter the digits below the product barcode.")
-    with st.form("barcode_lookup_form"):
-        barcode = st.text_input("Barcode number", placeholder="e.g. 890...")
-        search_barcode = st.form_submit_button("Look up product", type="primary", use_container_width=True)
-    if search_barcode:
-        try:
-            product = lookup_barcode(barcode)
-            st.session_state["ft_barcode_product"] = product
-            st.session_state["ft_barcode_code"] = barcode
-        except BarcodeLookupError as exc:
-            st.error(str(exc))
+    st.subheader("Scan a product barcode")
+    st.caption("Allow camera access, point your camera at the barcode and capture a clear image. FitnessTrek will read the digits automatically.")
+    camera_image = st.camera_input("Open camera and scan barcode", key="barcode_camera")
+    if camera_image is not None:
+        with st.spinner("Reading barcode…"):
+            try:
+                detected_code = decode_barcode_image(camera_image.getvalue())
+                st.success(f"Barcode detected: {detected_code}")
+                st.session_state["ft_detected_barcode"] = detected_code
+            except BarcodeLookupError as exc:
+                st.warning(str(exc))
+
+    detected_code = st.session_state.get("ft_detected_barcode")
+    if detected_code:
+        if st.button("Find product", type="primary", use_container_width=True, key="find_detected_product"):
+            try:
+                st.session_state["ft_barcode_product"] = lookup_barcode(detected_code)
+                st.session_state["ft_barcode_code"] = detected_code
+                st.session_state.pop("ft_barcode_error", None)
+            except BarcodeLookupError as exc:
+                st.session_state["ft_barcode_error"] = str(exc)
+        if st.session_state.get("ft_barcode_error"):
+            st.error(st.session_state["ft_barcode_error"])
+
+    with st.expander("Barcode not scanning? Enter number manually"):
+        with st.form("barcode_lookup_form"):
+            barcode = st.text_input("Barcode number", placeholder="Enter 8, 12, 13 or 14 digits")
+            search_barcode = st.form_submit_button("Look up product", use_container_width=True)
+        if search_barcode:
+            try:
+                st.session_state["ft_barcode_product"] = lookup_barcode(barcode)
+                st.session_state["ft_barcode_code"] = barcode
+                st.session_state.pop("ft_barcode_error", None)
+            except BarcodeLookupError as exc:
+                st.error(str(exc))
 
     product = st.session_state.get("ft_barcode_product")
     if product:
