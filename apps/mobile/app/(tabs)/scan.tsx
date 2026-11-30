@@ -15,7 +15,7 @@ export default function ScanScreen() {
 
   const lookup = async () => {
     const code = barcode.trim();
-    if (!/^\\d{8,14}$/.test(code)) { setError("Enter a valid 8–14 digit barcode."); return; }
+    if (!/^\d{8,14}$/.test(code)) { setError("Enter a valid 8–14 digit barcode."); return; }
     setLoading(true); setError(""); setProduct(null); setSaved(false);
     try {
       const response = await fetch("https://world.openfoodfacts.org/api/v2/product/"+encodeURIComponent(code)+".json");
