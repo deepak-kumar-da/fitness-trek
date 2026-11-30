@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box}body{margin:0;background:transparent;color:#25243a;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+.camera{overflow:hidden;border:1px solid #e7e5f1;border-radius:18px;background:#fff}
+.preview{position:relative;width:100%;aspect-ratio:4/3;background:#171622;overflow:hidden}
+video{width:100%;height:100%;object-fit:cover;display:block}
+.overlay{position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center}
+.guide{width:78%;height:48%;border:2px solid #b9a7ff;border-radius:14px;box-shadow:0 0 0 999px #0003}
+.controls{padding:14px;display:grid;gap:13px}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mode{border:1px solid #e5e2ef;background:#f8f7fc;color:#514b67;border-radius:12px;padding:11px 5px;font-size:13px;font-weight:650;cursor:pointer}
+.mode.active{background:#eee9ff;border:1.5px solid #8b72df;color:#563bb1}
+.capture{border:0;border-radius:999px;background:#7156cf;color:white;padding:14px 18px;font-size:15px;font-weight:750;cursor:pointer;min-height:48px}
+.capture:disabled{opacity:.55;cursor:wait}
+.status{font-size:13px;color:#625d72;line-height:1.4;text-align:center;min-height:18px}
+.error{color:#a33b3b}.success{color:#16744a}
+.hidden{display:none!important}
+@media(max-width:380px){.mode{font-size:12px;padding:10px 2px}}
+</style></head>
+<body>
+<div class="camera">
+ <div class="preview"><video id="video" autoplay muted playsinline></video><div class="overlay"><div id="guide" class="guide"></div></div></div>
+ <div class="controls">
+  <div class="modes">
+   <button class="mode active" data-mode="food">🍽️ Food</button>
+   <button class="mode" data-mode="barcode">▥ Barcode</button>
+   <button class="mode" data-mode="label">▤ Food label</button>
+  </div>
+  <button id="capture" class="capture">◎ Capture food</button>
+  <div id="status" class="status">Opening camera…</div>
+ </div>
+</div>
+<script>
+(function(){
+ const video=document.getElementById('video'),status=document.getElementById('status'),capture=document.getElementById('capture'),guide=document.getElementById('guide');
+ const modeButtons=[...document.querySelectorAll('.mode')];
+ let stream=null,mode='food',busy=false,stopped=false,detector=null,reader=null,readerControls=null,scanTimer=null,seenCode='';
+ function send(type,extra={}){parent.postMessage(Object.assign({isStreamlitMessage:true,type},extra),'*');}
+ function resize(){send('streamlit:setFrameHeight',{height:610});}
+ function say(text,kind=''){status.textContent=text;status.className='status '+kind;}
+ function stopReader(){if(scanTimer)clearTimeout(scanTimer);scanTimer=null;if(readerControls&&readerControls.stop){try{readerControls.stop()}catch(e){}}readerControls=null;}
+ function stopCamera(){stopped=true;stopReader();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;}
+ function localHour(){return new Date().getHours();}
+ function setMode(next){
+  mode=next;modeButtons.forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
+  capture.classList.toggle('hidden',mode==='barcode');
+  capture.textContent=mode==='label'?'◎ Capture nutrition label':'◎ Capture food';
+  guide.style.width=mode==='barcode'?'82%':'78%';guide.style.height=mode==='barcode'?'34%':'48%';
+  stopReader();seenCode='';
+  if(mode==='barcode'){say('Barcode mode: point the camera at a product barcode.');startBarcode();}
+  else say(mode==='food'?'Food mode: frame your meal and capture a photo.':'Food label mode: frame the complete nutrition table and capture.');
+ }
+ modeButtons.forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+ function deliver(value){send('streamlit:setComponentValue',{value});}
+ function found(raw){
+  if(stopped||seenCode||mode!=='barcode')return;
+  const code=String(raw||'').replace(/\D/g,'');
+  if(![8,12,13,14].includes(code.length))return;
+  seenCode=code;stopReader();say('Barcode detected. Looking up product…','success');
+  deliver({mode:'barcode',barcode:code,local_hour:localHour()});
+ }
+ async function startNative(){
+  const supported=await BarcodeDetector.getSupportedFormats();
+  const formats=['ean_13','ean_8','upc_a','upc_e','itf','code_128'].filter(x=>supported.includes(x));
+  detector=new BarcodeDetector({formats:formats.length?formats:['ean_13','ean_8','upc_a','upc_e']});
+  async function tick(){
+   if(stopped||mode!=='barcode'||seenCode||busy)return;
+   if(video.readyState>=2){busy=true;try{const codes=await detector.detect(video);for(const c of codes){found(c.rawValue);if(seenCode)break;}}catch(e){}busy=false;}
+   if(!stopped&&mode==='barcode'&&!seenCode)scanTimer=setTimeout(tick,160);
+  }
+  tick();
+ }
+ async function startZXing(){
+  say('Preparing barcode reader…');
+  if(!window.ZXing)await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js';s.onload=resolve;s.onerror=()=>reject(new Error('Could not load barcode reader.'));document.head.appendChild(s);});
+  reader=new ZXing.BrowserMultiFormatReader();
+  readerControls=await reader.decodeFromVideoElement(video,(result)=>{if(result)found(result.getText());});
+ }
+ async function startBarcode(){
+  if(stopped||mode!=='barcode')return;
+  try{if('BarcodeDetector'in window){try{await startNative();return;}catch(e){}}await startZXing();}
+  catch(e){say(e.message||'Barcode reader unavailable. Switch to Food or Food label.','error');}
+ }
+ function captureData(){
+  const w=video.videoWidth,h=video.videoHeight;if(!w||!h)throw new Error('Camera is not ready yet. Please wait a moment.');
+  const scale=Math.min(1,1280/w),canvas=document.createElement('canvas');canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+  canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+  return canvas.toDataURL('image/jpeg',0.82);
+ }
+ async function capture(){
+  if(mode==='barcode'||capture.disabled)return;
+  capture.disabled=true;
+  try{
+   const image=captureData();
+   if(mode==='food'){
+    say('Photo captured. Food recognition is not connected yet.','success');
+    deliver({mode:'food',image_data:image,local_hour:localHour()});
+    return;
+   }
+   say('Reading nutrition label…');
+   if(!window.Tesseract)await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=resolve;s.onerror=()=>reject(new Error('Could not load text reader. Check internet and retry.'));document.head.appendChild(s);});
+   const worker=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text')say('Reading label… '+Math.round((m.progress||0)*100)+'%');}});
+   try{
+    const result=await worker.recognize(image);const text=(result.data&&result.data.text)||'';
+    if(!text.trim())throw new Error('No text found. Retake the photo straight-on in good light.');
+    say('Label captured. Review the extracted values below.','success');
+    deliver({mode:'label',image_data:image,ocr_text:text,local_hour:localHour()});
+   }finally{await worker.terminate();}
+  }catch(e){say(e.message||'Capture failed. Please try again.','error');}
+  finally{capture.disabled=false;}
+ }
+ capture.addEventListener('click',capture);
+ async function start(){
+  try{
+   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Camera requires HTTPS and browser permission.');
+   stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}}});
+   video.srcObject=stream;await video.play();stopped=false;setMode('food');say('Camera ready. Frame your meal and capture.');
+  }catch(e){say(e.message||'Could not open camera. Check camera permission.','error');}
+ }
+ window.addEventListener('message',e=>{if(e.data&&e.data.type==='streamlit:render'){resize();if(!window.__ftCameraStarted){window.__ftCameraStarted=true;start();}}});
+ window.addEventListener('pagehide',stopCamera);
+ send('streamlit:componentReady',{apiVersion:1});resize();
+})();
+</script></body></html>
