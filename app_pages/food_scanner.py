@@ -181,6 +181,7 @@ elif scanner_mode == "Nutrition label":
         else:
             st.success(f"Found {len(extracted)} possible nutrient values. Please check and correct them below.")
             label_food = st.text_input("Food name", key="ft_ocr_food_name", placeholder="e.g. Greek yogurt")
+            st.caption("Enter the exact basis printed beside the label values. For example, use 30 g if the table says per 30 g, or 100 g if it says per 100 g.")
             base_amount = st.number_input("Label basis (g)", min_value=1.0, value=100.0, step=1.0, key="ft_ocr_base")
             portion_amount = st.number_input("Amount you ate (g)", min_value=1.0, value=100.0, step=5.0, key="ft_ocr_portion")
             edited = {}
