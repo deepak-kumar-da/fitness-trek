@@ -42,7 +42,6 @@ export default function WorkoutsScreen() {
   const [programName,setProgramName] = useState("");
   const [routineName,setRoutineName] = useState("");
   const [selectedProgram,setSelectedProgram] = useState("");
-  const [selectedRoutine,setSelectedRoutine] = useState("");
   const [filter,setFilter] = useState("All");
   const [search,setSearch] = useState("");
   const [draft,setDraft] = useState<RoutineExercise[]>([]);
