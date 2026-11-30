@@ -111,4 +111,18 @@ with w3:
         st.caption("No check-in recorded")
         st.button("＋  Check in", key="tracker_checkin", use_container_width=True, disabled=True)
 
+st.divider()
+st.subheader("Database connection")
+try:
+    from database.client import get_supabase_client
+
+    supabase = get_supabase_client()
+    # A limited read verifies the credentials, network connection and meals table.
+    supabase.table("meals").select("id").limit(1).execute()
+    st.success("Supabase connected · Meal diary table is reachable.")
+except Exception as exc:
+    st.error("Supabase connection check failed.")
+    st.caption("Check the Streamlit secrets and confirm that the initial SQL schema ran successfully.")
+    st.code(str(exc), language="text")
+
 st.caption("FitnessTrek preview · Your information will be private to your account once sign-in and database storage are connected.")
