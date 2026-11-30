@@ -2,7 +2,10 @@ import streamlit as st
 
 from services.barcode_service import BarcodeLookupError, lookup_barcode
 from services.browser_barcode import scan_barcode
-from services.nutrition_engine import (\n    NUTRIENT_LABELS, nutrients_for_packet_serving,\n    nutrients_from_off, packet_weight_grams, scale_nutrients,\n)
+from services.nutrition_engine import (
+    NUTRIENT_LABELS, nutrients_for_packet_serving,
+    nutrients_from_off, packet_weight_grams, scale_nutrients,
+)
 
 st.title("Food scanner")
 st.caption("Scan packaged products or enter nutrition details.")
