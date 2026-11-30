@@ -98,7 +98,7 @@ export default function TrackerScreen() {
     <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <View style={s.header}>
         <View><Text style={s.eyebrow}>YOUR DAILY OVERVIEW</Text><Text style={s.title}>Today</Text><Text style={s.date}>{dateLabel}</Text></View>
-        <View style={s.avatar}><Text style={s.avatarText}>FT</Text></View>
+        <Link href="/profile" asChild><Pressable style={s.avatar}><Text style={s.avatarText}>FT</Text></Pressable></Link>
       </View>
 
       <View style={s.hero}>
