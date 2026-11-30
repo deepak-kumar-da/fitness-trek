@@ -33,8 +33,10 @@ export default function FatSecretFoodSearch() {
   const [servingIndex,setServingIndex]=useState(0);
   const [logging,setLogging]=useState(false);
   const [message,setMessage]=useState("");
-  const baseUrl=process.env.EXPO_PUBLIC_SUPABASE_URL||"";
-  const anonKey=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY||"";
+  // Public project URL and publishable key are safe for client-side use.
+  // Keep the FatSecret Client Secret exclusively in Supabase Edge Function secrets.
+  const baseUrl=process.env.EXPO_PUBLIC_SUPABASE_URL||"https://owfjeeugahtwvbrtjzuu.supabase.co";
+  const anonKey=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY||"sb_publishable_bnT_50FQKUjbWY2wojhl_A_4FpmQozW";
   const ready=Boolean(baseUrl&&anonKey);
   const endpoint=baseUrl.replace(/\/$/,"")+"/functions/v1/fatsecret";
 
