@@ -69,9 +69,9 @@ if scanner_mode == "Food":
     )
     if photo:
         st.image(photo, caption="Photo preview", use_container_width=True)
-        st.info("Automatic food identification is not connected yet. Use Manual entry to calculate nutrition for now.")
+        st.info("Food photo identification is still being developed. Use Food label to read a packaged food nutrition table, or choose Barcode for a product lookup.")
     else:
-        st.caption("Food-photo recognition will be added in a later update.")
+        st.caption("Food photo recognition is planned. For nutrition-table photos, choose Food label.")
 
 elif scanner_mode == "Barcode":
     st.subheader("Live barcode scanner")
