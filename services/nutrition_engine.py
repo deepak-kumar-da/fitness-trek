@@ -87,6 +87,25 @@ def serving_size_grams(product: Mapping[str, Any]) -> float | None:
     return None
 
 
+def packet_weight_grams(product: Mapping[str, Any]) -> float | None:
+    """Parse the declared net pack quantity; supports g/kg and multipacks like 6 x 20 g."""
+    quantity = str(product.get("quantity") or "").lower().replace(",", ".")
+    # Multipack: e.g. 6 x 20 g = 120 g total.
+    multi = re.search(r"(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(kg|g|grams?)\b", quantity)
+    if multi:
+        count, amount, unit = multi.groups()
+        total = float(count) * float(amount)
+        return total * 1000 if unit == "kg" else total
+
+    # Single net quantity; avoid mistaking dimensions or serving text for pack size.
+    match = re.search(r"(\d+(?:\.\d+)?)\s*(kg|g|grams?)\b", quantity)
+    if match:
+        amount, unit = match.groups()
+        value = float(amount)
+        return value * 1000 if unit == "kg" else value
+    return None
+
+
 def nutrients_for_packet_serving(product: Mapping[str, Any]) -> tuple[dict[str, float], str]:
     """Use source-provided per-serving values, else scale from declared serving grams."""
     nutriments = product.get("nutriments") or {}
