@@ -2,6 +2,7 @@ import streamlit as st
 
 from services.barcode_service import BarcodeLookupError, lookup_barcode
 from services.browser_barcode import scan_barcode
+from services.food_search import search_food_suggestions
 from services.nutrition_engine import (
     NUTRIENT_LABELS,
     nutrients_for_packet_serving,
@@ -154,69 +155,143 @@ elif scanner_mode == "Barcode scanner":
                 st.error(str(exc))
 
 else:
-    st.subheader("Manual nutrition entry")
-    st.caption("Enter the nutrition printed on the packet for one serving, then choose how many servings you ate.")
+    st.subheader("Build your food entry")
+    st.caption("Start typing to find matching foods. Select a database result to fill any available nutrition values, or enter everything yourself.")
 
-    with st.form("manual_nutrition_form_v2"):
-        food_name = st.text_input("Food name", placeholder="e.g. Paneer, oats, milk, peanut butter")
-        food_details = st.text_input("Details (optional)", placeholder="e.g. Brand, flavour or preparation")
+    food_query = st.text_input(
+        "Search food",
+        placeholder="Start typing: banana, oats, paneer, milk…",
+        key="ft_food_search_query",
+    )
+    suggestions = search_food_suggestions(food_query) if len(food_query.strip()) >= 2 else []
+    suggestion_lookup = {item["label"]: item for item in suggestions}
+    suggestion_options = ["— Choose a matching food (optional) —"] + list(suggestion_lookup)
+    selected_suggestion = st.selectbox(
+        "Live food suggestions",
+        suggestion_options,
+        key="ft_food_suggestion_choice",
+        help="Suggestions come from Open Food Facts. Results and nutrition completeness vary by product.",
+    )
 
-        st.markdown("**Serving information**")
-        serving_size = st.number_input(
-            "One serving size (g)",
-            min_value=0.1,
-            value=100.0,
-            step=5.0,
-            help="Enter the serving size shown on the label. If values are per 100 g, keep this at 100 g.",
+    if selected_suggestion != suggestion_options[0]:
+        selected_item = suggestion_lookup[selected_suggestion]
+        product = selected_item["product"]
+        selected_nutrients = nutrients_from_off(product)
+        selected_serving, selected_serving_label = nutrients_for_packet_serving(product)
+        base_values = selected_serving or selected_nutrients
+        base_label = selected_serving_label if selected_serving else "Per 100 g"
+        st.session_state["ft_manual_selected_name"] = selected_item["name"]
+        st.session_state["ft_manual_selected_details"] = selected_item["brand"]
+        st.session_state["ft_manual_selected_basis"] = (
+            float(product.get("serving_quantity") or 100)
+            if str(product.get("serving_quantity") or "").replace(".", "", 1).isdigit()
+            else 100.0
         )
+        for nutrient_key in NUTRIENT_LABELS:
+            st.session_state[f"ft_manual_{nutrient_key}"] = float(base_values.get(nutrient_key, 0.0))
+        st.session_state["ft_manual_source_label"] = base_label
+        if product.get("image_url"):
+            st.image(product["image_url"], width=110, caption="Product image from Open Food Facts")
+        st.caption(f"Nutrition source basis: {base_label}. Please verify values against your package.")
+
+    food_name = st.text_input(
+        "Food name",
+        value=st.session_state.get("ft_manual_selected_name", food_query),
+        key="ft_manual_food_name",
+        placeholder="e.g. Homemade paneer bhurji",
+    )
+    food_details = st.text_input(
+        "Details (optional)",
+        value=st.session_state.get("ft_manual_selected_details", ""),
+        key="ft_manual_food_details",
+        placeholder="Brand, flavour, recipe or preparation",
+    )
+
+    meal_photo = st.file_uploader(
+        "Add a food photo (optional)",
+        type=["png", "jpg", "jpeg", "webp"],
+        key="ft_manual_meal_photo",
+        help="Keep a visual record of the meal. The photo is not currently used to estimate nutrients.",
+    )
+    if meal_photo:
+        st.image(meal_photo, caption="Meal photo preview", use_container_width=True)
+        st.info("Photo recognition is not connected yet. Nutrition below will come from your selected suggestion or manual values.")
+
+    st.markdown("**Serving and quantity**")
+    serving_default = float(st.session_state.get("ft_manual_selected_basis", 100.0))
+    serving_size = st.number_input(
+        "Nutrition basis / one serving (g)",
+        min_value=0.1,
+        value=serving_default,
+        step=5.0,
+        key="ft_manual_serving_size",
+        help="Use 100 g when the nutrition values are listed per 100 g. If a product suggestion supplies a serving, use that basis.",
+    )
+    quantity_mode = st.radio(
+        "How do you want to enter the amount eaten?",
+        ["Number of servings", "Grams eaten"],
+        horizontal=True,
+        key="ft_manual_quantity_mode",
+    )
+    if quantity_mode == "Number of servings":
         servings_eaten = st.number_input(
-            "How many servings did you eat?",
+            "Servings eaten",
             min_value=0.1,
             value=1.0,
             step=0.5,
-            help="Examples: 0.5 = half a serving, 1 = one serving, 2 = two servings.",
+            key="ft_manual_servings_eaten",
         )
+        eaten_grams = serving_size * servings_eaten
+        multiplier = servings_eaten
+    else:
+        eaten_grams = st.number_input(
+            "Total grams eaten",
+            min_value=0.1,
+            value=serving_size,
+            step=5.0,
+            key="ft_manual_grams_eaten",
+        )
+        multiplier = eaten_grams / serving_size
+        servings_eaten = multiplier
 
-        st.markdown("**Nutrition in one serving**")
-        c1, c2 = st.columns(2)
-        with c1:
-            calories = st.number_input("Calories (kcal)", min_value=0.0, value=0.0, step=5.0)
-            protein = st.number_input("Protein (g)", min_value=0.0, value=0.0, step=0.5)
-            carbs = st.number_input("Carbohydrates (g)", min_value=0.0, value=0.0, step=0.5)
-            fat = st.number_input("Total fat (g)", min_value=0.0, value=0.0, step=0.5)
-        with c2:
-            fiber = st.number_input("Fiber (g)", min_value=0.0, value=0.0, step=0.5)
-            sugar = st.number_input("Sugar (g)", min_value=0.0, value=0.0, step=0.5)
-            saturated = st.number_input("Saturated fat (g)", min_value=0.0, value=0.0, step=0.5)
-            salt = st.number_input("Salt (g)", min_value=0.0, value=0.0, step=0.1)
+    st.markdown("**Nutrition for the basis shown above**")
+    st.caption("Values are prefilled when the selected database product has nutrition data. You can edit every field.")
+    c1, c2 = st.columns(2)
+    nutrient_fields = [
+        ("calories", "Calories (kcal)", 5.0),
+        ("protein_g", "Protein (g)", 0.5),
+        ("carbs_g", "Carbohydrates (g)", 0.5),
+        ("fat_g", "Total fat (g)", 0.5),
+        ("fiber_g", "Fiber (g)", 0.5),
+        ("sugar_g", "Sugar (g)", 0.5),
+        ("saturated_fat_g", "Saturated fat (g)", 0.5),
+        ("salt_g", "Salt (g)", 0.1),
+    ]
+    entered = {}
+    for index, (key, label, step) in enumerate(nutrient_fields):
+        with (c1 if index % 2 == 0 else c2):
+            entered[key] = st.number_input(
+                label,
+                min_value=0.0,
+                value=float(st.session_state.get(f"ft_manual_{key}", 0.0)),
+                step=step,
+                key=f"ft_manual_{key}",
+            )
 
-        calculate_manual = st.form_submit_button("Calculate nutrition", type="primary", use_container_width=True)
-
-    if calculate_manual:
+    if st.button("Calculate nutrition", type="primary", use_container_width=True, key="ft_manual_calculate"):
         if not food_name.strip():
             st.error("Please enter the food name.")
-        elif not any((calories, protein, carbs, fat, fiber, sugar, saturated, salt)):
-            st.error("Enter at least one nutrition value.")
+        elif not any(entered.values()):
+            st.error("Choose a food with nutrition data or enter at least one nutrient value.")
         else:
-            eaten_grams = serving_size * servings_eaten
-            per_serving = {
-                "calories": calories,
-                "protein_g": protein,
-                "carbs_g": carbs,
-                "fat_g": fat,
-                "fiber_g": fiber,
-                "sugar_g": sugar,
-                "saturated_fat_g": saturated,
-                "salt_g": salt,
-            }
-            calculated = {key: round(value * servings_eaten, 2) for key, value in per_serving.items() if value > 0}
+            totals = {key: round(value * multiplier, 2) for key, value in entered.items() if value > 0}
             st.session_state["ft_manual_calculation"] = {
                 "name": food_name.strip(),
                 "details": food_details.strip(),
                 "serving_size": serving_size,
                 "servings_eaten": servings_eaten,
                 "eaten_grams": eaten_grams,
-                "nutrients": calculated,
+                "nutrients": totals,
             }
 
     result = st.session_state.get("ft_manual_calculation")
@@ -226,11 +301,11 @@ else:
         if result["details"]:
             st.caption(result["details"])
         st.success(
-            f"Nutrition for {result['servings_eaten']:g} serving(s) "
-            f"· {result['eaten_grams']:g} g consumed"
+            f"Calculated for {result['eaten_grams']:g} g "
+            f"({result['servings_eaten']:g} serving equivalent)"
         )
         show_nutrients(result["nutrients"])
-        st.caption("This is a calculation preview. Saving it to your daily meal log will be connected with the meal database.")
+        st.caption("Calculation preview only. Meal-log saving will be connected with the account database.")
 
 st.divider()
 st.caption("Use values from the same serving basis shown on the food label. Nutrition estimates may vary by brand and preparation.")
