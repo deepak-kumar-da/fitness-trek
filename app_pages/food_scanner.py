@@ -2,17 +2,18 @@ import streamlit as st
 
 from services.barcode_service import BarcodeLookupError, lookup_barcode
 from services.browser_barcode import scan_barcode
-from services.browser_ocr import scan_nutrition_label
-from services.nutrition_label_ocr import extract_nutrition
 from services.nutrition_engine import (
-    NUTRIENT_LABELS, nutrients_for_packet_serving,
-    nutrients_from_off, scale_nutrients,
+    NUTRIENT_LABELS,
+    nutrients_for_packet_serving,
+    nutrients_from_off,
+    scale_nutrients,
 )
 
 
 def packet_weight_grams(product):
     """Read net pack weight in grams, including common multipack labels."""
     import re
+
     quantity = str(product.get("quantity") or "").lower().replace(",", ".")
     multi = re.search(r"(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(kg|g|grams?)\b", quantity)
     if multi:
@@ -25,12 +26,25 @@ def packet_weight_grams(product):
         value = float(amount)
         return value * 1000 if unit == "kg" else value
     return None
+
+
+def show_nutrients(values):
+    rows = []
+    for key, value in values.items():
+        label = NUTRIENT_LABELS.get(key, key)
+        unit = "kcal" if key == "calories" else "g"
+        rounded = round(float(value)) if key == "calories" else round(float(value), 1)
+        rows.append({"Nutrient": label, "Amount": f"{rounded:g} {unit}"})
+    if rows:
+        st.table(rows)
+
+
 st.title("Food scanner")
-st.caption("Scan packaged products or enter nutrition details.")
+st.caption("Scan a packaged product or enter its nutrition details manually.")
 
 scanner_mode = st.radio(
-    "Choose a scanning method",
-    ["Food photo", "Barcode scanner", "Nutrition label", "Manual nutrition"],
+    "Choose a method",
+    ["Food photo", "Barcode scanner", "Manual entry"],
     horizontal=True,
     label_visibility="collapsed",
     key="ft_scanner_mode",
@@ -39,12 +53,7 @@ scanner_mode = st.radio(
 previous_mode = st.session_state.get("ft_previous_scanner_mode")
 if scanner_mode == "Barcode scanner" and previous_mode != "Barcode scanner":
     st.session_state["ft_camera_session_id"] = st.session_state.get("ft_camera_session_id", 0) + 1
-    for state_key in (
-        "ft_detected_barcode",
-        "ft_barcode_product",
-        "ft_barcode_code",
-        "ft_barcode_error",
-    ):
+    for state_key in ("ft_detected_barcode", "ft_barcode_product", "ft_barcode_code", "ft_barcode_error"):
         st.session_state.pop(state_key, None)
 st.session_state["ft_previous_scanner_mode"] = scanner_mode
 
@@ -57,9 +66,9 @@ if scanner_mode == "Food photo":
     )
     if photo:
         st.image(photo, caption="Photo preview", use_container_width=True)
-        st.info("Photo identification and portion estimation will be connected when the food-recognition model is ready.")
+        st.info("Automatic food identification is not connected yet. Use Manual entry to calculate nutrition for now.")
     else:
-        st.caption("Upload a clear photo of your meal.")
+        st.caption("Food-photo recognition will be added in a later update.")
 
 elif scanner_mode == "Barcode scanner":
     st.subheader("Live barcode scanner")
@@ -108,38 +117,21 @@ elif scanner_mode == "Barcode scanner":
         pack_weight = packet_weight_grams(product)
         pack_nutrients = scale_nutrients(per_100g, pack_weight) if pack_weight and per_100g else {}
 
-        def show_nutrients(values):
-            rows = []
-            for key, value in values.items():
-                label = NUTRIENT_LABELS.get(key, key)
-                unit = "kcal" if key == "calories" else "g"
-                rounded = round(float(value)) if key == "calories" else round(float(value), 1)
-                rows.append({"Nutrient": label, "Amount": f"{rounded:g} {unit}"})
-            if rows:
-                st.table(rows)
-
         if serving_nutrients or per_100g or pack_nutrients:
-            tab_labels = ["Per serving", "Per 100 g", "Whole packet"]
-            serving_tab, base_tab, packet_tab = st.tabs(tab_labels)
+            serving_tab, base_tab, packet_tab = st.tabs(["Per serving", "Per 100 g", "Whole packet"])
             with serving_tab:
                 st.caption(serving_label)
-                if serving_nutrients:
-                    show_nutrients(serving_nutrients)
-                else:
-                    st.info("Serving-size nutrition is not listed for this product.")
+                show_nutrients(serving_nutrients) if serving_nutrients else st.info("Serving-size nutrition is not listed.")
             with base_tab:
-                if per_100g:
-                    st.caption("Reference values for 100 g of the product")
-                    show_nutrients(per_100g)
-                else:
-                    st.info("Per-100 g values are not available in this product listing.")
+                st.caption("Reference values for 100 g")
+                show_nutrients(per_100g) if per_100g else st.info("Per-100 g values are not available.")
             with packet_tab:
                 if pack_nutrients:
                     st.caption(f"Estimated nutrition for the entire {pack_weight:g} g packet")
                     show_nutrients(pack_nutrients)
-                    st.caption("Calculated from the product's per-100 g values and declared net packet weight.")
+                    st.caption("Calculated from per-100-g values and the declared net packet weight.")
                 else:
-                    st.info("The product listing does not include a readable net packet weight and per-100 g nutrition, so whole-pack totals cannot be calculated reliably.")
+                    st.info("Whole-pack totals cannot be calculated because packet weight or nutrition data is missing.")
         else:
             st.warning("No nutrition values are available for this product listing.")
         if product.get("ingredients_text"):
@@ -161,96 +153,84 @@ elif scanner_mode == "Barcode scanner":
             except BarcodeLookupError as exc:
                 st.error(str(exc))
 
-elif scanner_mode == "Nutrition label":
-    st.subheader("Scan a nutrition label")
-    st.caption("Photograph the nutrition table. OCR reads the text in your browser; always verify the extracted amounts against the packet.")
-
-    if "ft_label_ocr_text" not in st.session_state:
-        st.session_state["ft_label_ocr_text"] = None
-    ocr_text = scan_nutrition_label(key="ft_nutrition_label_ocr")
-    if ocr_text:
-        st.session_state["ft_label_ocr_text"] = ocr_text
-
-    if st.session_state.get("ft_label_ocr_text"):
-        raw_text = st.session_state["ft_label_ocr_text"]
-        extracted = extract_nutrition(raw_text)
-        with st.expander("View text read from the image"):
-            st.text(raw_text)
-        if not extracted:
-            st.warning("I couldn't confidently identify nutrient amounts. Try a sharper, straight-on photo with the full nutrition table visible, or enter the values manually.")
-        else:
-            st.success(f"Found {len(extracted)} possible nutrient values. Please check and correct them below.")
-            label_food = st.text_input("Food name", key="ft_ocr_food_name", placeholder="e.g. Greek yogurt")
-            st.caption("Enter the exact basis printed beside the label values. For example, use 30 g if the table says per 30 g, or 100 g if it says per 100 g.")
-            base_amount = st.number_input("Label basis (g)", min_value=1.0, value=100.0, step=1.0, key="ft_ocr_base")
-            portion_amount = st.number_input("Amount you ate (g)", min_value=1.0, value=100.0, step=5.0, key="ft_ocr_portion")
-            edited = {}
-            nutrient_order = list(NUTRIENT_LABELS)
-            cols = st.columns(2)
-            for index, nutrient in enumerate(nutrient_order):
-                with cols[index % 2]:
-                    default_value = float(extracted.get(nutrient, 0.0))
-                    edited[nutrient] = st.number_input(
-                        NUTRIENT_LABELS[nutrient],
-                        min_value=0.0,
-                        value=default_value,
-                        step=1.0 if nutrient == "calories" else 0.1,
-                        key=f"ft_ocr_{nutrient}",
-                    )
-            if st.button("Confirm values & calculate", type="primary", use_container_width=True, key="ft_ocr_confirm"):
-                if not label_food.strip():
-                    st.error("Enter the food name before confirming.")
-                else:
-                    factor = portion_amount / base_amount
-                    calculated = {key: round(value * factor, 1) for key, value in edited.items() if value > 0}
-                    st.session_state["ft_ocr_calculated"] = calculated
-                    st.session_state["ft_ocr_calculated_name"] = label_food.strip()
-                    st.session_state["ft_ocr_calculated_portion"] = portion_amount
-            if st.session_state.get("ft_ocr_calculated"):
-                st.markdown(f"**Nutrition for {st.session_state['ft_ocr_calculated_name']} · {st.session_state['ft_ocr_calculated_portion']:g} g**")
-                show_values = st.session_state["ft_ocr_calculated"]
-                st.table([{"Nutrient": NUTRIENT_LABELS[k], "Amount": f"{v:g} {'kcal' if k == 'calories' else 'g'}"} for k, v in show_values.items()])
-                st.caption("Review complete. Meal saving will be connected with the account and meal-log database.")
-        if st.button("Scan another label", key="ft_ocr_reset"):
-            for state_key in ("ft_label_ocr_text", "ft_ocr_calculated", "ft_ocr_calculated_name", "ft_ocr_calculated_portion"):
-                st.session_state.pop(state_key, None)
-            st.rerun()
-
 else:
-    st.subheader("Enter nutrition from a food label")
-    st.caption("Enter values printed on the package for the same base quantity.")
-    with st.form("manual_nutrition_form"):
-        food_name = st.text_input("Food name", placeholder="e.g. Plain curd")
-        base_amount = st.number_input("Label serving size (g)", min_value=1.0, value=100.0, step=1.0)
-        portion_amount = st.number_input("Amount you ate (g)", min_value=1.0, value=100.0, step=5.0)
+    st.subheader("Manual nutrition entry")
+    st.caption("Enter the nutrition printed on the packet for one serving, then choose how many servings you ate.")
+
+    with st.form("manual_nutrition_form_v2"):
+        food_name = st.text_input("Food name", placeholder="e.g. Paneer, oats, milk, peanut butter")
+        food_details = st.text_input("Details (optional)", placeholder="e.g. Brand, flavour or preparation")
+
+        st.markdown("**Serving information**")
+        serving_size = st.number_input(
+            "One serving size (g)",
+            min_value=0.1,
+            value=100.0,
+            step=5.0,
+            help="Enter the serving size shown on the label. If values are per 100 g, keep this at 100 g.",
+        )
+        servings_eaten = st.number_input(
+            "How many servings did you eat?",
+            min_value=0.1,
+            value=1.0,
+            step=0.5,
+            help="Examples: 0.5 = half a serving, 1 = one serving, 2 = two servings.",
+        )
+
+        st.markdown("**Nutrition in one serving**")
         c1, c2 = st.columns(2)
         with c1:
             calories = st.number_input("Calories (kcal)", min_value=0.0, value=0.0, step=5.0)
             protein = st.number_input("Protein (g)", min_value=0.0, value=0.0, step=0.5)
             carbs = st.number_input("Carbohydrates (g)", min_value=0.0, value=0.0, step=0.5)
-            fat = st.number_input("Fat (g)", min_value=0.0, value=0.0, step=0.5)
+            fat = st.number_input("Total fat (g)", min_value=0.0, value=0.0, step=0.5)
         with c2:
             fiber = st.number_input("Fiber (g)", min_value=0.0, value=0.0, step=0.5)
             sugar = st.number_input("Sugar (g)", min_value=0.0, value=0.0, step=0.5)
             saturated = st.number_input("Saturated fat (g)", min_value=0.0, value=0.0, step=0.5)
             salt = st.number_input("Salt (g)", min_value=0.0, value=0.0, step=0.1)
+
         calculate_manual = st.form_submit_button("Calculate nutrition", type="primary", use_container_width=True)
+
     if calculate_manual:
         if not food_name.strip():
-            st.error("Enter a food name first.")
+            st.error("Please enter the food name.")
+        elif not any((calories, protein, carbs, fat, fiber, sugar, saturated, salt)):
+            st.error("Enter at least one nutrition value.")
         else:
-            ratio = portion_amount / base_amount
-            manual_base = {
-                "calories": calories, "protein_g": protein, "carbs_g": carbs, "fat_g": fat,
-                "fiber_g": fiber, "sugar_g": sugar, "saturated_fat_g": saturated, "salt_g": salt,
+            eaten_grams = serving_size * servings_eaten
+            per_serving = {
+                "calories": calories,
+                "protein_g": protein,
+                "carbs_g": carbs,
+                "fat_g": fat,
+                "fiber_g": fiber,
+                "sugar_g": sugar,
+                "saturated_fat_g": saturated,
+                "salt_g": salt,
             }
-            calculated = {key: round(value * ratio, 2) for key, value in manual_base.items()}
-            st.success(f"Nutrition calculated for {food_name.strip()} · {portion_amount:g} g")
-            cols = st.columns(4)
-            for index, (key, value) in enumerate(calculated.items()):
-                with cols[index % 4]:
-                    st.metric(NUTRIENT_LABELS[key], value)
-            st.caption("Calculation preview only. Meal saving will be enabled after account and database integration.")
+            calculated = {key: round(value * servings_eaten, 2) for key, value in per_serving.items() if value > 0}
+            st.session_state["ft_manual_calculation"] = {
+                "name": food_name.strip(),
+                "details": food_details.strip(),
+                "serving_size": serving_size,
+                "servings_eaten": servings_eaten,
+                "eaten_grams": eaten_grams,
+                "nutrients": calculated,
+            }
+
+    result = st.session_state.get("ft_manual_calculation")
+    if result:
+        st.divider()
+        st.markdown(f"### {result['name']}")
+        if result["details"]:
+            st.caption(result["details"])
+        st.success(
+            f"Nutrition for {result['servings_eaten']:g} serving(s) "
+            f"· {result['eaten_grams']:g} g consumed"
+        )
+        show_nutrients(result["nutrients"])
+        st.caption("This is a calculation preview. Saving it to your daily meal log will be connected with the meal database.")
 
 st.divider()
-st.caption("Nutrition values are estimates from the selected source. Check package labels for accuracy.")
+st.caption("Use values from the same serving basis shown on the food label. Nutrition estimates may vary by brand and preparation.")
