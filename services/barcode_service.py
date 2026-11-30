@@ -1,36 +1,14 @@
-"""Barcode decoding from camera images and Open Food Facts lookup."""
+"""Open Food Facts barcode product lookup."""
 from __future__ import annotations
 
-from io import BytesIO
 import requests
-import zxingcpp
-from PIL import Image, ImageOps
 
 API_URL = "https://world.openfoodfacts.org/api/v2/product/{barcode}.json"
 FIELDS = "product_name,brands,quantity,nutriments,image_url,code,ingredients_text"
 
 
 class BarcodeLookupError(Exception):
-    """Raised when a barcode cannot be decoded or looked up."""
-
-
-def decode_barcode_image(image_bytes: bytes) -> str:
-    """Decode the first supported barcode from a camera image."""
-    try:
-        image = Image.open(BytesIO(image_bytes))
-        image = ImageOps.exif_transpose(image).convert("RGB")
-        results = zxingcpp.read_barcodes(image)
-    except Exception as exc:
-        raise BarcodeLookupError("The camera image could not be read. Please try again.") from exc
-
-    for result in results:
-        code = "".join(ch for ch in result.text if ch.isdigit())
-        if len(code) in (8, 12, 13, 14):
-            return code
-    raise BarcodeLookupError(
-        "No supported product barcode was detected. Hold the barcode steady, keep it in focus "
-        "and try again in good light."
-    )
+    """Raised when a barcode cannot be looked up."""
 
 
 def lookup_barcode(barcode: str) -> dict:
