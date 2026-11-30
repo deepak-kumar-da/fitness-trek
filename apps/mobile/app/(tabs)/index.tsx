@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { colors, radius, spacing } from "@/theme/colors";
 
 type MealType = "Breakfast" | "Lunch" | "Dinner" | "Snack";
-type FoodEntry = { id: string; name: string; meal: MealType; calories: number; protein: number; carbs: number; fat: number };
+type FoodEntry = { id: string; name: string; meal: MealType; calories: number|null; protein: number|null; carbs: number|null; fat: number|null };
 type DayData = { meals: FoodEntry[]; water: number; calorieGoal: number };
 const STORAGE_KEY = "fitnesstrek.daily-tracker.v1";
 const todayKey = () => {
@@ -143,7 +143,7 @@ export default function TrackerScreen() {
         mealTypes.map(type => {
           const entries = day.meals.filter(m=>m.meal===type);
           if (!entries.length) return null;
-          return <View key={type} style={s.mealGroup}><Text style={s.mealHeading}>{type}</Text>{entries.map(item=><View key={item.id} style={s.foodRow}><View style={s.foodCopy}><Text style={s.foodName}>{item.name}</Text><Text style={s.foodMeta}>{item.calories} kcal · P {item.protein}g · C {item.carbs}g · F {item.fat}g</Text></View><Pressable onPress={()=>setDay(v=>({...v,meals:v.meals.filter(m=>m.id!==item.id)}))} style={s.removeButton}><Text style={s.removeText}>×</Text></Pressable></View>)}</View>;
+          return <View key={type} style={s.mealGroup}><Text style={s.mealHeading}>{type}</Text>{entries.map(item=><View key={item.id} style={s.foodRow}><View style={s.foodCopy}><Text style={s.foodName}>{item.name}</Text><Text style={s.foodMeta}>{item.calories===null?"Nutrition unavailable":`${item.calories} kcal · P ${item.protein??"—"}g · C ${item.carbs??"—"}g · F ${item.fat??"—"}g`}</Text></View><Pressable onPress={()=>setDay(v=>({...v,meals:v.meals.filter(m=>m.id!==item.id)}))} style={s.removeButton}><Text style={s.removeText}>×</Text></Pressable></View>)}</View>;
         })
       }
 
