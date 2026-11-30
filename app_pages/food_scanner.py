@@ -96,7 +96,7 @@ elif scanner_mode == "Barcode scanner":
         },
         rtc_configuration={"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]},
         async_processing=True,
-        desired_playing=True,
+        desired_playing_state=True,
     )
 
     @st.fragment(run_every="500ms")
