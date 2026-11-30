@@ -2,7 +2,7 @@ import streamlit as st
 
 from services.barcode_service import BarcodeLookupError, lookup_barcode
 from services.browser_barcode import scan_barcode
-from services.nutrition_engine import NUTRIENT_LABELS, nutrients_for_packet_serving
+from services.nutrition_engine import (\n    NUTRIENT_LABELS, nutrients_for_packet_serving,\n    nutrients_from_off, packet_weight_grams, scale_nutrients,\n)
 
 st.title("Food scanner")
 st.caption("Scan packaged products or enter nutrition details.")
@@ -83,14 +83,39 @@ elif scanner_mode == "Barcode scanner":
         if product_meta:
             st.caption(" · ".join(product_meta))
         serving_nutrients, serving_label = nutrients_for_packet_serving(product)
-        if serving_nutrients:
-            st.markdown(f"**{serving_label}**")
-            metric_items = list(serving_nutrients.items())
+        per_100g = nutrients_from_off(product)
+        pack_weight = packet_weight_grams(product)
+        pack_nutrients = scale_nutrients(per_100g, pack_weight) if pack_weight and per_100g else {}
+
+        def show_nutrients(values):
+            metric_items = list(values.items())
             cols = st.columns(min(4, max(1, len(metric_items))))
             for index, (key, value) in enumerate(metric_items):
                 with cols[index % len(cols)]:
                     st.metric(NUTRIENT_LABELS.get(key, key), value)
-            st.caption("Uses the product's listed serving values where available, or calculates from its declared serving size.")
+
+        if serving_nutrients or per_100g or pack_nutrients:
+            tab_labels = ["Per serving", "Per 100 g", "Whole packet"]
+            serving_tab, base_tab, packet_tab = st.tabs(tab_labels)
+            with serving_tab:
+                st.caption(serving_label)
+                if serving_nutrients:
+                    show_nutrients(serving_nutrients)
+                else:
+                    st.info("Serving-size nutrition is not listed for this product.")
+            with base_tab:
+                if per_100g:
+                    st.caption("Reference values for 100 g of the product")
+                    show_nutrients(per_100g)
+                else:
+                    st.info("Per-100 g values are not available in this product listing.")
+            with packet_tab:
+                if pack_nutrients:
+                    st.caption(f"Estimated nutrition for the entire {pack_weight:g} g packet")
+                    show_nutrients(pack_nutrients)
+                    st.caption("Calculated from the product's per-100 g values and declared net packet weight.")
+                else:
+                    st.info("The product listing does not include a readable net packet weight and per-100 g nutrition, so whole-pack totals cannot be calculated reliably.")
         else:
             st.warning("No nutrition values are available for this product listing.")
         if product.get("ingredients_text"):
