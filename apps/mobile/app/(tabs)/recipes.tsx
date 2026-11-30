@@ -63,7 +63,7 @@ export default function RecipesScreen(){
   <View style={s.grid}>{visible.map(r=><View key={r.id} style={s.card}>
    <Pressable style={s.favorite} onPress={()=>toggleFavorite(r.id)}><Text style={s.favoriteText}>{favorites.includes(r.id)?"♥":"♡"}</Text></Pressable>
    <Pressable onPress={()=>open(r)}><Image source={{uri:r.image}} style={s.photo} resizeMode="cover"/><View style={s.cardBody}><Text style={s.recipeName}>{r.name}</Text><Text style={s.recipeMeta}>{r.cuisine} · {r.category} · {r.time} min</Text><Text style={s.tag}>{r.tag}</Text><Text style={s.viewLink}>Ingredients & cooking guide ›</Text></View></Pressable>
-  </View>)}</View>}
+  </View>)}</View>
   {visible.length===0?<Text style={s.empty}>No dishes found. Try a different search or filter.</Text>:null}
   <Text style={s.disclaimer}>Online photos, ingredients and instructions are provided by TheMealDB. Nutrition may be unavailable for online dishes. Allergen matching is a guide, not a safety guarantee; always verify ingredient labels and cross-contact.</Text>
   {selected?<View style={s.overlay}><View style={s.modal}>
