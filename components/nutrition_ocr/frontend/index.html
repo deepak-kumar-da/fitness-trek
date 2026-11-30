@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#29263d;background:transparent}
+.wrap{border:1px solid #e7e3f2;border-radius:16px;padding:14px;background:#fff}
+input{width:100%;padding:12px;border:1px dashed #b9addd;border-radius:12px;background:#faf9ff}
+.actions{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+button{border:0;border-radius:10px;background:#7156cf;color:#fff;padding:10px 14px;font-weight:600}
+.status{font-size:13px;color:#625d72;margin-top:10px;line-height:1.4}
+.preview{width:100%;max-height:260px;object-fit:contain;border-radius:10px;margin-top:10px;background:#f5f3fa}
+progress{width:100%;height:8px;accent-color:#7156cf}.hidden{display:none}
+</style></head><body>
+<div class="wrap">
+ <strong>Nutrition label scanner</strong>
+ <p class="status">Take a clear photo of the nutrition table, or upload an existing image. OCR runs in your browser.</p>
+ <input id="file" type="file" accept="image/*" capture="environment">
+ <img id="preview" class="preview hidden" alt="Nutrition label preview">
+ <div class="actions"><button id="scan" disabled>Read nutrition label</button></div>
+ <progress id="progress" class="hidden" max="100" value="0"></progress>
+ <div id="status" class="status" aria-live="polite">Choose a photo to begin.</div>
+</div>
+<script>
+(function(){
+ const file=document.getElementById('file'),preview=document.getElementById('preview'),scan=document.getElementById('scan'),status=document.getElementById('status'),progress=document.getElementById('progress');
+ let image=null,busy=false;
+ function send(type,extra={}){parent.postMessage(Object.assign({isStreamlitMessage:true,type},extra),'*');}
+ function resize(){send('streamlit:setFrameHeight',{height:390});}
+ file.addEventListener('change',()=>{
+   const f=file.files&&file.files[0];if(!f)return;
+   image=f;preview.src=URL.createObjectURL(f);preview.classList.remove('hidden');scan.disabled=false;status.textContent='Photo ready. Make sure the nutrient names and amounts are sharp and readable.';
+ });
+ scan.addEventListener('click',async()=>{
+   if(!image||busy)return;busy=true;scan.disabled=true;progress.classList.remove('hidden');status.textContent='Loading OCR engine…';
+   try{
+     if(!window.Tesseract){
+       await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=resolve;s.onerror=()=>reject(new Error('Could not load OCR engine. Check your internet connection and try again.'));document.head.appendChild(s);});
+     }
+     const worker=await Tesseract.createWorker('eng',1,{logger:m=>{
+       if(m.status==='recognizing text'){progress.value=Math.round((m.progress||0)*100);status.textContent='Reading label… '+progress.value+'%';}
+     }});
+     const result=await worker.recognize(image);await worker.terminate();
+     const text=(result.data&&result.data.text)||'';
+     if(!text.trim())throw new Error('No readable text found. Try a sharper, well-lit photo.');
+     status.textContent='Label read. Review the extracted values in FitnessTrek.';
+     send('streamlit:setComponentValue',{value:text});
+   }catch(e){status.textContent=e.message||'Could not read this image. Try another photo.';}
+   finally{busy=false;scan.disabled=false;}
+ });
+ window.addEventListener('message',e=>{if(e.data&&e.data.type==='streamlit:render')resize();});
+ send('streamlit:componentReady',{apiVersion:1});resize();
+})();
+</script></body></html>
