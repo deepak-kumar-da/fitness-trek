@@ -129,6 +129,9 @@ if camera_event:
         st.session_state["ft_camera_last_event_id"] = event_id
         st.session_state["ft_camera_last_hour"] = int(camera_event.get("local_hour", 12)) % 24
         st.session_state["ft_camera_last_date"] = camera_event.get("local_date")
+        if camera_event.get("local_date"):
+            from datetime import date
+            st.session_state["ft_diary_date"] = date.fromisoformat(camera_event["local_date"])
         mode = camera_event.get("mode")
 
         # Each capture replaces the previous result from another camera mode.
