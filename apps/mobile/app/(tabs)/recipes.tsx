@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { colors, radius, spacing } from "@/theme/colors";
-import FatSecretFoodSearch from "@/components/FatSecretFoodSearch";
+import FatSecretFoodSearch from "../../components/FatSecretFoodSearch";
 
 type MealType = "Breakfast" | "Lunch" | "Dinner" | "Snack";
 type Allergen = "Milk" | "Egg" | "Fish" | "Crustaceans" | "Molluscs" | "Peanuts" | "Tree nuts" | "Wheat/Gluten" | "Soy" | "Sesame" | "Mustard" | "Celery" | "Lupin" | "Sulphites";
