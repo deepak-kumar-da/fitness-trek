@@ -1,5 +1,5 @@
 import { Link } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { colors, radius, spacing } from "@/theme/colors";
 
 function Metric({ label, tint }: { label: string; tint: string }) {
@@ -20,11 +20,11 @@ export default function TrackerScreen() {
       <View style={styles.grid}><Metric label="Protein" tint={colors.lilac}/><Metric label="Carbs" tint={colors.blue}/><Metric label="Fat" tint={colors.peach}/><Metric label="Fiber" tint={colors.mint}/></View>
       <Text style={styles.section}>Lifestyle</Text>
       <Link href="/fasting" asChild>
-        <View style={styles.lifestyleCard}>
+        <Pressable style={styles.lifestyleCard}>
           <View style={styles.fastingIcon}><Text style={styles.fastingIconText}>◷</Text></View>
           <View style={styles.fastingCopy}><Text style={styles.fastingTitle}>Fasting tracker</Text><Text style={styles.fastingHint}>Start a fast and review your fasting history</Text></View>
           <Text style={styles.chevron}>›</Text>
-        </View>
+        </Pressable>
       </Link>
       <Text style={styles.section}>Today's meals</Text>
       <View style={styles.empty}><Text style={styles.emptyIcon}>✳</Text><Text style={styles.emptyTitle}>Your food diary starts here</Text><Text style={styles.emptyText}>Scan a meal, read a nutrition label or scan a barcode to log what you eat.</Text></View>
