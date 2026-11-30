@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { colors, radius, spacing } from "@/theme/colors";
 
@@ -10,6 +11,7 @@ type Routine = { id: string; name: string; exercises: RoutineExercise[] };
 type Program = { id: string; name: string; routines: Routine[] };
 
 const imageBase = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
+const PROGRAMS_STORAGE_KEY = "fitnesstrek.workout-programs.v1";
 const library: Exercise[] = [
   { id:"bench",name:"Barbell Bench Press",muscle:"Chest",equipment:"Barbell · Bench",level:"Beginner",image:imageBase+"Barbell_Bench_Press_-_Medium/0.jpg",steps:["Lie flat with your eyes under the bar and feet planted.","Grip slightly wider than shoulder width and unrack safely.","Lower the bar under control to mid-chest.","Press up until your arms extend without bouncing."],tips:"Keep shoulder blades gently pulled back and wrists stacked over elbows." },
   { id:"incline",name:"Incline Dumbbell Press",muscle:"Chest",equipment:"Dumbbells · Incline bench",level:"Beginner",image:imageBase+"Incline_Dumbbell_Press/0.jpg",steps:["Set the bench to a low incline.","Start with dumbbells beside your upper chest.","Press up while keeping wrists over elbows.","Lower slowly until you feel a comfortable chest stretch."],tips:"Avoid setting the bench too steep; keep your lower back comfortably supported." },
@@ -94,6 +96,8 @@ const uid = () => Math.random().toString(36).slice(2,9);
 
 export default function WorkoutsScreen() {
   const [programs,setPrograms] = useState<Program[]>([]);
+  const [programsLoaded,setProgramsLoaded] = useState(false);
+  const [storageError,setStorageError] = useState(false);
   const [screen,setScreen] = useState<"home"|"createProgram"|"program"|"createRoutine"|"tutorial">("home");
   const [programName,setProgramName] = useState("");
   const [programNameDraft,setProgramNameDraft] = useState("");
@@ -108,6 +112,37 @@ export default function WorkoutsScreen() {
   const [deleteProgramId,setDeleteProgramId] = useState("");
   const [confirmDeleteId,setConfirmDeleteId] = useState("");
   const [imageErrors,setImageErrors] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    const loadPrograms = async () => {
+      try {
+        const saved = await AsyncStorage.getItem(PROGRAMS_STORAGE_KEY);
+        if (!active) return;
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) setPrograms(parsed as Program[]);
+        }
+      } catch (error) {
+        console.warn("Could not load saved workout programs", error);
+        if (active) setStorageError(true);
+      } finally {
+        if (active) setProgramsLoaded(true);
+      }
+    };
+    loadPrograms();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!programsLoaded) return;
+    AsyncStorage.setItem(PROGRAMS_STORAGE_KEY, JSON.stringify(programs))
+      .then(() => setStorageError(false))
+      .catch(error => {
+        console.warn("Could not save workout programs", error);
+        setStorageError(true);
+      });
+  }, [programs, programsLoaded]);
+
   const selected = programs.find(p=>p.id===selectedProgram);
   const tutorial = library.find(e=>e.id===tutorialId) || library[0];
   const visible = useMemo(()=>library.filter(e=>!!e.image&&(filter==="All"||e.muscle===filter)&&e.name.toLowerCase().includes(search.toLowerCase())),[filter,search]);
@@ -191,7 +226,7 @@ export default function WorkoutsScreen() {
       {selectedProgram&&selected?<Pressable style={s.primary} onPress={()=>{addToRoutine(tutorial);setScreen("createRoutine");}}><Text style={s.primaryText}>＋ Add to routine</Text></Pressable>:<Pressable style={s.primary} onPress={()=>setScreen("home")}><Text style={s.primaryText}>Back to exercise library</Text></Pressable>}
     </View>:null}
     {toast?<View style={s.toast}><Text style={s.toastText}>{toast}</Text></View>:null}
-    <Text style={s.localNote}>Programs and routines are currently saved in this screen's local state only. Account sync will be connected after authentication and database setup.</Text>
+    <Text style={s.localNote}>{!programsLoaded?"Loading your saved programs…":storageError?"Could not access local storage. Your latest changes may not be saved.":"Programs and routines are saved on this device. Cloud sync across devices will be added later."}</Text>
   </ScrollView>;
 }
 
