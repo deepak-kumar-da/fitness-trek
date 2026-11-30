@@ -1,6 +1,6 @@
 import streamlit as st
 
-from services.barcode_service import BarcodeLookupError, decode_barcode_image, lookup_barcode
+from services.barcode_service import BarcodeLookupError, lookup_barcode
 from services.nutrition_engine import NUTRIENT_LABELS, nutrients_from_off, scale_nutrients
 
 st.title("Food scanner")
@@ -33,29 +33,105 @@ with tab_photo:
         st.caption("Upload a clear photo of your meal. Recognition is coming in a later phase.")
 
 with tab_barcode:
-    st.subheader("Scan a product barcode")
-    st.caption("Allow camera access, point your camera at the barcode and capture a clear image. FitnessTrek will read the digits automatically.")
-    camera_image = st.camera_input("Open camera and scan barcode", key="barcode_camera")
-    if camera_image is not None:
-        with st.spinner("Reading barcode…"):
+    import queue
+    import zxingcpp
+    from streamlit_webrtc import webrtc_streamer, WebRtcMode
+
+    st.subheader("Live barcode scanner")
+    st.caption("Point your camera at the product barcode. FitnessTrek scans continuously and looks up the product automatically.")
+
+    # Each browser session gets its own queue so one user's scan cannot leak to another.
+    if "ft_barcode_queue" not in st.session_state:
+        st.session_state["ft_barcode_queue"] = queue.Queue(maxsize=1)
+    scan_queue = st.session_state["ft_barcode_queue"]
+
+    def make_barcode_callback(result_queue):
+        def video_frame_callback(frame):
             try:
-                detected_code = decode_barcode_image(camera_image.getvalue())
-                st.success(f"Barcode detected: {detected_code}")
-                st.session_state["ft_detected_barcode"] = detected_code
-                if st.session_state.get("ft_last_looked_up_barcode") != detected_code:
-                    with st.spinner("Finding product and nutrition…"):
-                        st.session_state["ft_barcode_product"] = lookup_barcode(detected_code)
-                        st.session_state["ft_barcode_code"] = detected_code
-                        st.session_state["ft_last_looked_up_barcode"] = detected_code
-                        st.session_state.pop("ft_barcode_error", None)
-            except BarcodeLookupError as exc:
-                st.warning(str(exc))
-                st.session_state["ft_barcode_error"] = str(exc)
+                image = frame.to_ndarray(format="rgb24")
+                results = zxingcpp.read_barcodes(image)
+                for result in results:
+                    code = "".join(ch for ch in result.text if ch.isdigit())
+                    if len(code) in (8, 12, 13, 14):
+                        try:
+                            result_queue.put_nowait(code)
+                        except queue.Full:
+                            pass
+                        break
+            except Exception:
+                # Ignore an unreadable frame; the next camera frame will be checked.
+                pass
+            return frame
+        return video_frame_callback
 
-    if st.session_state.get("ft_barcode_error"):
-        st.error(st.session_state["ft_barcode_error"])
+    webrtc_streamer(
+        key="fitnesstrek_live_barcode",
+        mode=WebRtcMode.SENDRECV,
+        video_frame_callback=make_barcode_callback(scan_queue),
+        media_stream_constraints={"video": {"facingMode": "environment"}, "audio": False},
+        async_processing=True,
+    )
 
-    with st.expander("Barcode not scanning? Enter number manually"):
+    @st.fragment(run_every="1s")
+    def live_scan_result():
+        try:
+            detected_code = scan_queue.get_nowait()
+        except queue.Empty:
+            detected_code = None
+
+        if detected_code and st.session_state.get("ft_last_looked_up_barcode") != detected_code:
+            st.session_state["ft_detected_barcode"] = detected_code
+            st.session_state["ft_last_looked_up_barcode"] = detected_code
+            with st.spinner("Barcode detected — finding product…"):
+                try:
+                    st.session_state["ft_barcode_product"] = lookup_barcode(detected_code)
+                    st.session_state["ft_barcode_code"] = detected_code
+                    st.session_state.pop("ft_barcode_error", None)
+                except BarcodeLookupError as exc:
+                    st.session_state["ft_barcode_error"] = str(exc)
+
+        code = st.session_state.get("ft_detected_barcode")
+        if code:
+            st.success(f"Barcode detected automatically: {code}")
+        if st.session_state.get("ft_barcode_error"):
+            st.warning(st.session_state["ft_barcode_error"])
+
+        product = st.session_state.get("ft_barcode_product")
+        if product:
+            st.markdown(f"### {product.get('product_name') or 'Unnamed product'}")
+            if product.get("image_url"):
+                st.image(product["image_url"], width=130)
+            meta = [x for x in [product.get("brands"), product.get("quantity")] if x]
+            if meta:
+                st.caption(" · ".join(meta))
+            per_100g = nutrients_from_off(product)
+            if not per_100g:
+                st.warning("No nutrition values are available for this product listing.")
+            else:
+                st.markdown("**Nutrition per 100 g**")
+                st.dataframe(
+                    [{"Nutrient": NUTRIENT_LABELS[k], "Amount": v} for k, v in per_100g.items()],
+                    hide_index=True,
+                    use_container_width=True,
+                )
+                portion = st.number_input(
+                    "Your portion (grams)", min_value=1.0, value=100.0, step=5.0,
+                    key="ft_live_barcode_portion",
+                )
+                if st.button("Calculate my portion", type="primary", key="ft_live_barcode_calculate"):
+                    scaled = scale_nutrients(per_100g, portion)
+                    cols = st.columns(min(4, max(1, len(scaled))))
+                    for index, (key, value) in enumerate(scaled.items()):
+                        with cols[index % len(cols)]:
+                            st.metric(NUTRIENT_LABELS[key], value)
+            if product.get("ingredients_text"):
+                with st.expander("Ingredients"):
+                    st.write(product["ingredients_text"])
+            st.caption("Product data provided by Open Food Facts; check the package label for accuracy.")
+
+    live_scan_result()
+
+    with st.expander("Camera unavailable or barcode not detected? Enter it manually"):
         with st.form("barcode_lookup_form"):
             barcode = st.text_input("Barcode number", placeholder="Enter 8, 12, 13 or 14 digits")
             search_barcode = st.form_submit_button("Look up product", use_container_width=True)
@@ -63,44 +139,12 @@ with tab_barcode:
             try:
                 st.session_state["ft_barcode_product"] = lookup_barcode(barcode)
                 st.session_state["ft_barcode_code"] = barcode
+                st.session_state["ft_detected_barcode"] = barcode
+                st.session_state["ft_last_looked_up_barcode"] = barcode
                 st.session_state.pop("ft_barcode_error", None)
+                st.rerun()
             except BarcodeLookupError as exc:
                 st.error(str(exc))
-
-    product = st.session_state.get("ft_barcode_product")
-    if product:
-        product_name = product.get("product_name") or "Unnamed product"
-        st.markdown(f"### {product_name}")
-        if product.get("image_url"):
-            st.image(product["image_url"], width=150)
-        meta = [x for x in [product.get("brands"), product.get("quantity")] if x]
-        if meta:
-            st.caption(" · ".join(meta))
-        per_100g = nutrients_from_off(product)
-        if not per_100g:
-            st.warning("This product has no usable nutrition values in the database.")
-        else:
-            st.markdown("**Nutrition per 100 g**")
-            st.dataframe(
-                [{"Nutrient": NUTRIENT_LABELS[k], "Amount": v} for k, v in per_100g.items()],
-                hide_index=True,
-                use_container_width=True,
-            )
-            with st.form("barcode_portion_form"):
-                portion = st.number_input("Your portion (grams)", min_value=1.0, value=100.0, step=5.0)
-                calculate = st.form_submit_button("Calculate my portion", type="primary")
-            if calculate:
-                scaled = scale_nutrients(per_100g, portion)
-                st.markdown(f"**Estimated nutrition for {portion:g} g**")
-                cols = st.columns(min(4, max(1, len(scaled))))
-                for index, (key, value) in enumerate(scaled.items()):
-                    with cols[index % len(cols)]:
-                        st.metric(NUTRIENT_LABELS[key], value)
-                st.caption("Values are scaled from the product's database listing; labels and formulations can vary.")
-        if product.get("ingredients_text"):
-            with st.expander("Ingredients"):
-                st.write(product["ingredients_text"])
-        st.caption("Product data provided by Open Food Facts. FitnessTrek has not independently verified this listing.")
 
 with tab_manual:
     st.subheader("Enter nutrition from a food label")
