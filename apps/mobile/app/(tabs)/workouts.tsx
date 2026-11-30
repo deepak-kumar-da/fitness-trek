@@ -96,7 +96,7 @@ export default function WorkoutsScreen() {
       <View style={s.hero}><View style={{flex:1}}><Text style={s.eyebrowLight}>BUILD YOUR TRAINING</Text><Text style={s.heroTitle}>Plan every session.</Text><Text style={s.heroText}>Create a program, add routines, then choose exercises with photo tutorials and form guidance.</Text></View></View>
     </>:null}
     {screen==="createProgram"?<View style={s.panel}>
-      <Pressable onPress={()=>setScreen("home")}><Text style={s.back}>← Back to exercises</Text></Pressable><Text style={s.section}>Create a program</Text><Text style={s.meta}>A program is your folder. Add separate workout routines inside it.</Text>
+      <Pressable onPress={()=>setScreen("home")}><Text style={s.back}>← Back to programs</Text></Pressable><Text style={s.section}>Create a program</Text><Text style={s.meta}>A program is your folder. Add separate workout routines inside it.</Text>
       <Text style={s.fieldLabel}>PROGRAM NAME</Text><TextInput value={programName} onChangeText={setProgramName} placeholder="e.g. My Muscle Building Plan" placeholderTextColor={colors.muted} style={s.search}/>
       <View style={s.examplePills}>{["Push / Pull / Legs","Full Body","Strength Plan"].map(x=><Pressable key={x} style={s.chip} onPress={()=>setProgramName(x)}><Text style={s.chipText}>{x}</Text></Pressable>)}</View>
       <Pressable disabled={!programName.trim()} style={[s.primary,!programName.trim()&&s.disabled]} onPress={createProgram}><Text style={s.primaryText}>Create program folder</Text></Pressable>
