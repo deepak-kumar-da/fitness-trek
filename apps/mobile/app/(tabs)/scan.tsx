@@ -29,7 +29,7 @@ export default function ScanScreen() {
         brand: p.brands || "Brand not listed",
         calories: pick(n["energy-kcal_100g"], n["energy-kcal_value"], n["energy-kcal"]),
         protein: pick(n.proteins_100g), carbs: pick(n.carbohydrates_100g), fat: pick(n.fat_100g),
-        serving: p.serving_size || "per 100 g",
+        serving: "per 100 g",
       });
     } catch (e:any) { setError(e?.message || "Could not look up this barcode."); }
     finally { setLoading(false); }
@@ -42,7 +42,7 @@ export default function ScanScreen() {
       const all = raw ? JSON.parse(raw) : {};
       const d = new Date(), key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
       const current = all?.[key] && Array.isArray(all[key].meals) ? all[key] : { meals: [], water: 0, calorieGoal: 2000 };
-      const entry = { id: "scan-"+Date.now(), name: product.name, meal: "Snack", calories: product.calories, protein: product.protein, carbs: product.carbs, fat: product.fat };
+      const entry = { id: "scan-"+Date.now(), name: product.name+" (100 g)", meal: "Snack", calories: product.calories, protein: product.protein, carbs: product.carbs, fat: product.fat };
       await AsyncStorage.setItem(TRACKER_KEY, JSON.stringify({ ...all, [key]: { ...current, meals: [...current.meals, entry] } }));
       setSaved(true);
     } catch { setError("Could not save this product to Tracker."); }
