@@ -34,7 +34,12 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-selected_date = st.date_input("Diary date", value=date.today(), key="ft_diary_date")
+device_date = st.session_state.get("ft_camera_last_date")
+try:
+    default_diary_date = date.fromisoformat(device_date) if device_date else date.today()
+except ValueError:
+    default_diary_date = date.today()
+selected_date = st.date_input("Diary date", value=default_diary_date, key="ft_diary_date")
 all_meals = get_session_meals()
 meals = [m for m in all_meals if m.get("meal_date") == selected_date.isoformat()]
 
