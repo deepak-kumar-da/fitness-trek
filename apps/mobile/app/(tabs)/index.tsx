@@ -66,10 +66,10 @@ export default function TrackerScreen() {
   }, [day, loaded]);
 
   const totals = useMemo(() => day.meals.reduce((a, m) => ({
-    calories: a.calories + m.calories,
-    protein: a.protein + m.protein,
-    carbs: a.carbs + m.carbs,
-    fat: a.fat + m.fat,
+    calories: a.calories + (m.calories ?? 0),
+    protein: a.protein + (m.protein ?? 0),
+    carbs: a.carbs + (m.carbs ?? 0),
+    fat: a.fat + (m.fat ?? 0),
   }), { calories: 0, protein: 0, carbs: 0, fat: 0 }), [day.meals]);
   const remaining = Math.max(0, day.calorieGoal - totals.calories);
   const progress = day.calorieGoal > 0 ? Math.min(100, totals.calories / day.calorieGoal * 100) : 0;
