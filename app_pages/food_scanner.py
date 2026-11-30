@@ -47,7 +47,7 @@ def photo_bytes(data_url):
         return None
 
 
-def log_button(name, nutrients, quantity_g, basis_g, meal_hour, key):
+def log_button(name, nutrients, quantity_g, basis_g, meal_hour, meal_date, key):
     meal_type = meal_type_for_hour(meal_hour)
     st.caption(f"This will be logged under **{meal_type}**, based on your device's capture time.")
     if st.button(f"＋ Log to {meal_type}", type="primary", use_container_width=True, key=key):
@@ -59,6 +59,7 @@ def log_button(name, nutrients, quantity_g, basis_g, meal_hour, key):
                 quantity_g=quantity_g,
                 serving_size_g=basis_g,
                 servings=(quantity_g / basis_g) if basis_g else 1,
+                meal_date=meal_date,
             )
             st.success(f"{name} logged to {meal_type}.")
         except Exception as exc:
@@ -106,7 +107,7 @@ def render_barcode_product(product, meal_hour):
         calculated = scale_nutrients(per_100g, amount)
         st.markdown(f"**Estimated nutrition for {amount:g} g**")
         show_nutrients(calculated)
-        log_button(name, calculated, amount, 100.0, meal_hour, "ft_barcode_log")
+        log_button(name, calculated, amount, 100.0, meal_hour, st.session_state.get("ft_camera_last_date"), "ft_barcode_log")
     else:
         st.warning("This product listing has no usable per-100-g nutrition data, so a gram-based diary entry cannot be calculated reliably.")
         if serving_values:
@@ -127,7 +128,12 @@ if camera_event:
     if event_id and event_id != st.session_state.get("ft_camera_last_event_id"):
         st.session_state["ft_camera_last_event_id"] = event_id
         st.session_state["ft_camera_last_hour"] = int(camera_event.get("local_hour", 12)) % 24
+        st.session_state["ft_camera_last_date"] = camera_event.get("local_date")
         mode = camera_event.get("mode")
+
+        # Each capture replaces the previous result from another camera mode.
+        for old_key in ("ft_camera_product", "ft_camera_product_error", "ft_food_photo", "ft_label_ocr_text", "ft_label_image", "ft_label_values"):
+            st.session_state.pop(old_key, None)
 
         if mode == "barcode":
             code = camera_event.get("barcode", "")
@@ -136,6 +142,9 @@ if camera_event:
                     st.session_state["ft_camera_product"] = lookup_barcode(code)
                     st.session_state["ft_camera_product_code"] = code
                     st.session_state.pop("ft_camera_product_error", None)
+                    from services.nutrition_engine import serving_size_grams
+                    serving_g = serving_size_grams(st.session_state["ft_camera_product"])
+                    st.session_state["ft_barcode_amount_g"] = float(serving_g or 100.0)
             except BarcodeLookupError as exc:
                 st.session_state["ft_camera_product"] = None
                 st.session_state["ft_camera_product_error"] = str(exc)
@@ -235,6 +244,7 @@ if ocr_text is not None:
             amount_g,
             basis_g,
             st.session_state.get("ft_camera_last_hour", 12),
+            st.session_state.get("ft_camera_last_date"),
             "ft_label_log",
         )
     else:
