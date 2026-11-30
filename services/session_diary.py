@@ -18,7 +18,7 @@ def meal_type_for_hour(hour):
         return "Breakfast"
     if 11 <= hour < 16:
         return "Lunch"
-    if 16 <= hour < 22:
+    if 19 <= hour < 23:
         return "Dinner"
     return "Snack"
 
