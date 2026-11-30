@@ -16,6 +16,21 @@ st.markdown("""
 div[data-testid="stMetric"] {border:1px solid #e7e9f2; border-radius:15px; padding:12px 15px; background:#fff;}
 div.stButton > button {border-radius:11px; min-height:2.6rem;}
 [data-testid="stProgressBar"] {margin-top:.45rem;}
+
+/* Mobile layout: stack Streamlit columns instead of squeezing cards */
+@media (max-width: 640px) {
+  .block-container {padding-left:1rem; padding-right:1rem; padding-top:1rem;}
+  [data-testid="stHorizontalBlock"] {flex-wrap:wrap !important; gap:.65rem !important;}
+  [data-testid="stHorizontalBlock"] > [data-testid="column"] {
+    flex:1 1 100% !important;
+    width:100% !important;
+    min-width:100% !important;
+  }
+  .ft-hero {padding:1rem 1.05rem; border-radius:16px;}
+  .ft-hero-title {font-size:1.25rem;}
+  .ft-stat {min-height:unset; padding:.9rem 1rem;}
+  div[data-testid="stMetric"] {padding:10px 12px;}
+}
 </style>
 """, unsafe_allow_html=True)
 
