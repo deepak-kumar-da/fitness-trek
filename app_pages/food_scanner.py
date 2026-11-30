@@ -176,23 +176,29 @@ else:
     if selected_suggestion != suggestion_options[0]:
         selected_item = suggestion_lookup[selected_suggestion]
         product = selected_item["product"]
-        selected_nutrients = nutrients_from_off(product)
-        selected_serving, selected_serving_label = nutrients_for_packet_serving(product)
-        base_values = selected_serving or selected_nutrients
-        base_label = selected_serving_label if selected_serving else "Per 100 g"
-        st.session_state["ft_manual_selected_name"] = selected_item["name"]
-        st.session_state["ft_manual_selected_details"] = selected_item["brand"]
-        st.session_state["ft_manual_selected_basis"] = (
-            float(product.get("serving_quantity") or 100)
-            if str(product.get("serving_quantity") or "").replace(".", "", 1).isdigit()
-            else 100.0
-        )
-        for nutrient_key in NUTRIENT_LABELS:
-            st.session_state[f"ft_manual_{nutrient_key}"] = float(base_values.get(nutrient_key, 0.0))
-        st.session_state["ft_manual_source_label"] = base_label
+        if st.session_state.get("ft_manual_last_selected") != selected_suggestion:
+            selected_nutrients = nutrients_from_off(product)
+            selected_serving, selected_serving_label = nutrients_for_packet_serving(product)
+            base_values = selected_serving or selected_nutrients
+            base_label = selected_serving_label if selected_serving else "Per 100 g"
+            st.session_state["ft_manual_selected_name"] = selected_item["name"]
+            st.session_state["ft_manual_selected_details"] = selected_item["brand"]
+            st.session_state["ft_manual_food_name"] = selected_item["name"]
+            st.session_state["ft_manual_food_details"] = selected_item["brand"]
+            serving_quantity = product.get("serving_quantity")
+            try:
+                basis = float(serving_quantity) if serving_quantity else 100.0
+            except (TypeError, ValueError):
+                basis = 100.0
+            st.session_state["ft_manual_selected_basis"] = basis if basis > 0 else 100.0
+            st.session_state["ft_manual_serving_size"] = st.session_state["ft_manual_selected_basis"]
+            for nutrient_key in NUTRIENT_LABELS:
+                st.session_state[f"ft_manual_{nutrient_key}"] = float(base_values.get(nutrient_key, 0.0))
+            st.session_state["ft_manual_source_label"] = base_label
+            st.session_state["ft_manual_last_selected"] = selected_suggestion
         if product.get("image_url"):
             st.image(product["image_url"], width=110, caption="Product image from Open Food Facts")
-        st.caption(f"Nutrition source basis: {base_label}. Please verify values against your package.")
+        st.caption(f"Nutrition source basis: {st.session_state.get('ft_manual_source_label', 'Database values')}. Please verify values against your package.")
 
     food_name = st.text_input(
         "Food name",
