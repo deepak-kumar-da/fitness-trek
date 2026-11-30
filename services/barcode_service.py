@@ -4,7 +4,7 @@ from __future__ import annotations
 import requests
 
 API_URL = "https://world.openfoodfacts.org/api/v2/product/{barcode}.json"
-FIELDS = "product_name,brands,quantity,nutriments,image_url,code,ingredients_text"
+FIELDS = "product_name,brands,quantity,serving_size,serving_quantity,nutriments,image_url,code,ingredients_text"
 
 
 class BarcodeLookupError(Exception):
