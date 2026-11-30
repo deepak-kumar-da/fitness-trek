@@ -93,7 +93,7 @@ def render_barcode_product(product, meal_hour):
             pass
         if not serving_g or serving_g <= 0:
             import re
-            match = re.search(r"(\\d+(?:[.,]\\d+)?)\\s*(g|grams?)\\b", str(product.get("serving_size") or ""), re.I)
+            match = re.search(r"(\d+(?:[.,]\d+)?)\s*(g|grams?)\b", str(product.get("serving_size") or ""), re.I)
             if match:
                 serving_g = float(match.group(1).replace(",", "."))
         default_amount = float(serving_g) if serving_g and serving_g > 0 else 100.0
