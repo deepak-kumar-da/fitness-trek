@@ -114,6 +114,7 @@ export default function FatSecretFoodSearch() {
     if (!ready) {
       setResults([]);
       setTotal(0);
+      setSearchLoading(false);
       setSearchError(
         "Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to apps/mobile/.env to use the secure food database connection.",
       );
@@ -125,6 +126,7 @@ export default function FatSecretFoodSearch() {
     setPage(0);
     setDetail(null);
     setSearchError("");
+    setSourceNotice("");
 
     const timer = setTimeout(async () => {
       setSearchLoading(true);
