@@ -4,7 +4,7 @@
 
 Food search uses the FatSecret Platform API first and falls back to USDA FoodData Central when FatSecret returns no match or is unavailable. Both calls run through the Supabase Edge Function at `supabase/functions/fatsecret`.
 
-- Search method: `foods.search` v1 (the API documentation marks the OAuth 2.0 method as Premier scope; the Edge Function can be configured for Basic or Premier Free)
+- Search method: `foods.search` v1. FatSecret documents its OAuth 2.0 search scope as `premier`; the Edge Function defaults to `basic` and falls back to USDA if the Basic token is rejected. After Premier Free approval, set `FATSECRET_SCOPE=premier`.
 - Food detail method: `food.get.v5`
 - API credentials: `FATSECRET_CLIENT_ID`, `FATSECRET_CLIENT_SECRET` and optional `FATSECRET_SCOPE` remain in Supabase Function secrets only. Scope defaults to `basic`; if FatSecret rejects the search call for missing Premier scope, a student-approved Premier Free account can set `FATSECRET_SCOPE=premier`. Optional `FATSECRET_REGION` can select a country dataset when the account tier permits it; without it, FatSecret defaults to the US dataset.
 - App credentials: only the public Supabase URL and publishable/anon key are used by the Expo client.
