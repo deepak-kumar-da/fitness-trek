@@ -85,6 +85,7 @@ export default function FatSecretFoodSearch() {
   const [results, setResults] = useState<FoodSearchItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
+  const [searchProvider, setSearchProvider] = useState<"FatSecret" | "USDA" | null>(null);
   const [searchLoading, setSearchLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -106,6 +107,7 @@ export default function FatSecretFoodSearch() {
       setResults([]);
       setTotal(0);
       setPage(0);
+      setSearchProvider(null);
       setSearchError("");
       setSourceNotice("");
       setDetail(null);
@@ -129,6 +131,7 @@ export default function FatSecretFoodSearch() {
     setResults([]);
     setTotal(0);
     setPage(0);
+    setSearchProvider(null);
     setDetail(null);
     setDetailError("");
     setSaved(false);
@@ -155,6 +158,7 @@ export default function FatSecretFoodSearch() {
           setResults(foods);
           setTotal(numberOrNull(data.total) ?? foods.length);
           setPage(0);
+          setSearchProvider(data.provider || "FatSecret");
           setSourceNotice(
             data.provider === "USDA"
               ? data.fallback_reason
@@ -192,7 +196,7 @@ export default function FatSecretFoodSearch() {
           apikey: anonKey,
           Authorization: "Bearer " + anonKey,
         },
-        body: JSON.stringify({ action: "search", query: query.trim(), page: nextPage }),
+        body: JSON.stringify({ action: "search", query: query.trim(), page: nextPage, provider: searchProvider }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Could not load more foods.");
