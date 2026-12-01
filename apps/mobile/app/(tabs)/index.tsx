@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Link } from "expo-router";
+import { Link, useFocusEffect } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { colors, radius, spacing } from "@/theme/colors";
 
 type MealType = "Breakfast" | "Lunch" | "Dinner" | "Snack";
-type FoodEntry = { id: string; name: string; meal: MealType; calories: number|null; protein: number|null; carbs: number|null; fat: number|null };
+type FoodEntry = { id: string; name: string; meal: MealType; calories: number|null; protein: number|null; carbs: number|null; fat: number|null; source?: string; quantityLabel?: string; servingDescription?: string };
 type DayData = { meals: FoodEntry[]; water: number; calorieGoal: number };
 const STORAGE_KEY = "fitnesstrek.daily-tracker.v1";
 const todayKey = () => {
@@ -28,28 +28,38 @@ export default function TrackerScreen() {
   const [goalInput, setGoalInput] = useState("2000");
   const [formError, setFormError] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (!active) return;
-        const all = raw ? JSON.parse(raw) : {};
-        const saved = all && all[todayKey()];
-        if (saved && Array.isArray(saved.meals)) {
-          const next = { ...emptyDay(), ...saved, meals: saved.meals.filter((m: any) => m && typeof m.id === "string" && typeof m.name === "string") };
-          setDay(next);
-          setGoalInput(String(next.calorieGoal || 2000));
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      setLoaded(false);
+      const load = async () => {
+        try {
+          const raw = await AsyncStorage.getItem(STORAGE_KEY);
+          if (!active) return;
+          const all = raw ? JSON.parse(raw) : {};
+          const saved = all && all[todayKey()];
+          if (saved && Array.isArray(saved.meals)) {
+            const next = {
+              ...emptyDay(),
+              ...saved,
+              meals: saved.meals.filter((m: any) => m && typeof m.id === "string" && typeof m.name === "string"),
+            };
+            setDay(next);
+            setGoalInput(String(next.calorieGoal || 2000));
+          } else {
+            setDay(emptyDay());
+            setGoalInput("2000");
+          }
+        } catch (error) {
+          console.warn("Could not load daily tracker data", error);
+        } finally {
+          if (active) setLoaded(true);
         }
-      } catch (error) {
-        console.warn("Could not load daily tracker data", error);
-      } finally {
-        if (active) setLoaded(true);
-      }
-    };
-    load();
-    return () => { active = false; };
-  }, []);
+      };
+      load();
+      return () => { active = false; };
+    }, [])
+  );
 
   useEffect(() => {
     if (!loaded) return;
@@ -143,7 +153,7 @@ export default function TrackerScreen() {
         mealTypes.map(type => {
           const entries = day.meals.filter(m=>m.meal===type);
           if (!entries.length) return null;
-          return <View key={type} style={s.mealGroup}><Text style={s.mealHeading}>{type}</Text>{entries.map(item=><View key={item.id} style={s.foodRow}><View style={s.foodCopy}><Text style={s.foodName}>{item.name}</Text><Text style={s.foodMeta}>{item.calories===null?"Nutrition unavailable":`${item.calories} kcal · P ${item.protein??"—"}g · C ${item.carbs??"—"}g · F ${item.fat??"—"}g`}</Text></View><Pressable onPress={()=>setDay(v=>({...v,meals:v.meals.filter(m=>m.id!==item.id)}))} style={s.removeButton}><Text style={s.removeText}>×</Text></Pressable></View>)}</View>;
+          return <View key={type} style={s.mealGroup}><Text style={s.mealHeading}>{type}</Text>{entries.map(item=><View key={item.id} style={s.foodRow}><View style={s.foodCopy}><Text style={s.foodName}>{item.name}</Text><Text style={s.foodMeta}>{item.calories===null?"Nutrition unavailable":`${item.calories} kcal · P ${item.protein??"—"}g · C ${item.carbs??"—"}g · F ${item.fat??"—"}g${item.source ? " · " + item.source : ""}`}</Text></View><Pressable onPress={()=>setDay(v=>({...v,meals:v.meals.filter(m=>m.id!==item.id)}))} style={s.removeButton}><Text style={s.removeText}>×</Text></Pressable></View>)}</View>;
         })
       }
 
