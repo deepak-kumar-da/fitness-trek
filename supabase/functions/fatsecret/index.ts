@@ -74,7 +74,7 @@ async function callFatSecret(params: Record<string, string>) {
 
 async function searchFatSecret(query: string, page: number) {
   const result = await callFatSecret({
-    method: "foods.search.v4",
+    method: "foods.search.v6",
     search_expression: query,
     page_number: String(page),
     max_results: "20",
@@ -262,7 +262,7 @@ Deno.serve(async (req: Request) => {
         return json({ data: await getUsdaFood(fdcId) });
       }
       if (!/^\d+$/.test(foodId)) return json({ error: "A valid FatSecret food ID is required." }, 400);
-      const result = await callFatSecret({ method: "food.get.v5", food_id: foodId });
+      const result = await callFatSecret({ method: "food.get.v6", food_id: foodId });
       return json({
         data: result.food ? { ...result.food, provider: "FatSecret" } : null,
       });
