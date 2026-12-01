@@ -426,7 +426,7 @@ export default function FatSecretFoodSearch() {
           <View style={styles.nutritionSection}>
             <Text style={styles.section}>Nutrition per selected serving</Text>
             <NutritionList values={selectedServingNutrients} />
-            <Text style={styles.note}>Values are shown exactly for the selected serving as returned by FatSecret. Missing nutrients remain blank.</Text>
+            <Text style={styles.note}>{detail.provider === "USDA" ? "USDA per-100-g values are scaled using the gram weight supplied for this portion. Missing nutrients remain blank." : "Values are shown for the selected serving as returned by FatSecret. Missing nutrients remain blank."}</Text>
           </View>
 
           {selectedServing ? (
