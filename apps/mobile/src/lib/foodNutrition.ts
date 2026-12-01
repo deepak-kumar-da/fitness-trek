@@ -105,7 +105,7 @@ export function derivePer100g(servings: FatSecretServing[], sourceName = "FatSec
   if (!candidates.length) {
     return {
       nutrients: {},
-      basis: "FatSecret did not provide a gram-based serving, so per-100-g values are unavailable.",
+      basis: `${sourceName} did not provide a gram-based serving, so per-100-g values are unavailable.`,
     };
   }
 
