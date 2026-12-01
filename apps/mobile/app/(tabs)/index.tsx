@@ -153,7 +153,7 @@ export default function TrackerScreen() {
         mealTypes.map(type => {
           const entries = day.meals.filter(m=>m.meal===type);
           if (!entries.length) return null;
-          return <View key={type} style={s.mealGroup}><Text style={s.mealHeading}>{type}</Text>{entries.map(item=><View key={item.id} style={s.foodRow}><View style={s.foodCopy}><Text style={s.foodName}>{item.name}</Text><Text style={s.foodMeta}>{item.calories===null?"Nutrition unavailable":`${item.calories} kcal · P ${item.protein??"—"}g · C ${item.carbs??"—"}g · F ${item.fat??"—"}g${item.source ? " · " + item.source : ""}`}</Text></View><Pressable onPress={()=>setDay(v=>({...v,meals:v.meals.filter(m=>m.id!==item.id)}))} style={s.removeButton}><Text style={s.removeText}>×</Text></Pressable></View>)}</View>;
+          return <View key={type} style={s.mealGroup}><Text style={s.mealHeading}>{type}</Text>{entries.map(item=><View key={item.id} style={s.foodRow}><View style={s.foodCopy}><Text style={s.foodName}>{item.name}</Text><Text style={s.foodMeta}>{`${item.calories===null?"Calories unavailable":item.calories+" kcal"} · P ${item.protein??"—"}g · C ${item.carbs??"—"}g · F ${item.fat??"—"}g${item.source ? " · " + item.source : ""}`}</Text></View><Pressable onPress={()=>setDay(v=>({...v,meals:v.meals.filter(m=>m.id!==item.id)}))} style={s.removeButton}><Text style={s.removeText}>×</Text></Pressable></View>)}</View>;
         })
       }
 
