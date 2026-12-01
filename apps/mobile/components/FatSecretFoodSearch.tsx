@@ -1,117 +1,509 @@
 import { useEffect, useMemo, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  Image,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { colors, radius, spacing } from "@/theme/colors";
+import {
+  derivePer100g,
+  extractServingNutrients,
+  NUTRIENT_ROWS,
+  numberOrNull,
+  scaleNutrition,
+  servingWeightGrams,
+  type FatSecretServing,
+  type NutritionValues,
+} from "@/lib/foodNutrition";
+import { addFoodToLocalTracker } from "@/lib/trackerStorage";
 
-const TRACKER_KEY = "fitnesstrek.daily-tracker.v1";
-type FoodSearchItem = { food_id: string; food_name: string; food_type?: string; brand_name?: string; food_description?: string };
-type Serving = Record<string, any>;
-type FoodDetail = { food_id?: string; food_name?: string; food_type?: string; brand_name?: string; servings?: { serving?: Serving | Serving[] } };
-const asArray = <T,>(value: T | T[] | null | undefined): T[] => value == null ? [] : Array.isArray(value) ? value : [value];
-const numberOrNull = (value: unknown): number | null => {
-  if (value === null || value === undefined || value === "") return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
+type FoodSearchItem = {
+  food_id: string;
+  food_name: string;
+  food_type?: string;
+  brand_name?: string;
+  food_description?: string;
 };
-const todayKey = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+type FoodDetail = {
+  food_id?: string;
+  food_name?: string;
+  food_type?: string;
+  brand_name?: string;
+  servings?: { serving?: FatSecretServing | FatSecretServing[] };
 };
-const nutrientRows: [string,string,string][] = [
-  ["calories","Calories","kcal"],["protein","Protein","g"],["carbohydrate","Carbohydrates","g"],["fat","Total fat","g"],
-  ["saturated_fat","Saturated fat","g"],["polyunsaturated_fat","Polyunsaturated fat","g"],["monounsaturated_fat","Monounsaturated fat","g"],
-  ["trans_fat","Trans fat","g"],["cholesterol","Cholesterol","mg"],["sodium","Sodium","mg"],["potassium","Potassium","mg"],
-  ["fiber","Dietary fibre","g"],["sugar","Sugars","g"],["added_sugars","Added sugars","g"],["vitamin_a","Vitamin A","mcg"],
-  ["vitamin_c","Vitamin C","mg"],["vitamin_d","Vitamin D","mcg"],["calcium","Calcium","mg"],["iron","Iron","mg"],
+type SearchPayload = { data?: FoodSearchItem[] | FoodSearchItem; page?: number; total?: number };
+
+const asArray = <T,>(value: T | T[] | null | undefined): T[] =>
+  value == null ? [] : Array.isArray(value) ? value : [value];
+
+const POPULAR_SEARCHES = [
+  "Paneer", "Dosa", "Idli", "Toor dal", "Chapati",
+  "Oats", "Rice", "Pasta", "Tofu", "Chicken",
 ];
-export default function FatSecretFoodSearch() {
-  const [query,setQuery]=useState("");
-  const [results,setResults]=useState<FoodSearchItem[]>([]);
-  const [loading,setLoading]=useState(false);
-  const [error,setError]=useState("");
-  const [detail,setDetail]=useState<FoodDetail|null>(null);
-  const [servingIndex,setServingIndex]=useState(0);
-  const [logging,setLogging]=useState(false);
-  const [message,setMessage]=useState("");
-  // Public project URL and publishable key are safe for client-side use.
-  // Keep the FatSecret Client Secret exclusively in Supabase Edge Function secrets.
-  const baseUrl=process.env.EXPO_PUBLIC_SUPABASE_URL||"https://owfjeeugahtwvbrtjzuu.supabase.co";
-  const anonKey=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY||"sb_publishable_bnT_50FQKUjbWY2wojhl_A_4FpmQozW";
-  const ready=Boolean(baseUrl&&anonKey);
-  const endpoint=baseUrl.replace(/\/$/,"")+"/functions/v1/fatsecret";
 
-  useEffect(()=>{
-    let active=true;
-    const q=query.trim();
-    if(q.length<2){setResults([]);setError("");setLoading(false);return()=>{active=false;};}
-    if(!ready){setError("Configure EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in apps/mobile/.env to connect the secure FatSecret proxy.");setResults([]);return()=>{active=false;};}
-    const timer=setTimeout(async()=>{
-      setLoading(true);setError("");
-      try{
-        const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json",apikey:anonKey,Authorization:"Bearer "+anonKey},body:JSON.stringify({action:"search",query:q,page:0})});
-        const payload=await response.json();
-        if(!response.ok)throw new Error(payload.error||"Food search failed.");
-        if(active)setResults(asArray<FoodSearchItem>(payload.data));
-      }catch(e:any){if(active){setResults([]);setError(e?.message||"Could not reach FatSecret.");}}
-      finally{if(active)setLoading(false);}
-    },450);
-    return()=>{active=false;clearTimeout(timer);};
-  },[query,ready,endpoint,anonKey]);
+const baseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || "";
+const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || "";
+const endpoint = baseUrl.replace(/\/$/, "") + "/functions/v1/fatsecret";
+const ready = Boolean(baseUrl && anonKey);
 
-  const servings=useMemo(()=>asArray<Serving>(detail?.servings?.serving),[detail]);
-  const serving=servings[Math.min(servingIndex,Math.max(0,servings.length-1))]||null;
-  const openFood=async(food:FoodSearchItem)=>{
-    setLoading(true);setError("");setMessage("");
-    try{
-      const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json",apikey:anonKey,Authorization:"Bearer "+anonKey},body:JSON.stringify({action:"detail",foodId:food.food_id})});
-      const payload=await response.json();
-      if(!response.ok)throw new Error(payload.error||"Could not load food details.");
-      setDetail(payload.data||null);setServingIndex(0);
-    }catch(e:any){setError(e?.message||"Could not load food details.");}
-    finally{setLoading(false);}
-  };
-  const logFood=async()=>{
-    if(!detail||!serving)return;
-    setLogging(true);setMessage("");
-    try{
-      const raw=await AsyncStorage.getItem(TRACKER_KEY);
-      const all=raw?JSON.parse(raw):{};
-      const key=todayKey();
-      const current=all?.[key]&&Array.isArray(all[key].meals)?all[key]:{meals:[],water:0,calorieGoal:2000};
-      const kcal=numberOrNull(serving.calories);
-      const entry={id:"fatsecret-"+Date.now(),name:detail.food_name||"Food item",meal:"Snack",calories:kcal===null?null:Math.round(kcal),protein:numberOrNull(serving.protein),carbs:numberOrNull(serving.carbohydrate),fat:numberOrNull(serving.fat),source:"FatSecret"};
-      await AsyncStorage.setItem(TRACKER_KEY,JSON.stringify({...all,[key]:{...current,meals:[...current.meals,entry]}}));
-      setMessage(kcal===null?"Added to Tracker; calorie data was unavailable.":"Food added to Tracker.");
-    }catch{setMessage("Could not save this food. Please try again.");}
-    finally{setLogging(false);}
-  };
-
-  return <View style={styles.wrap}>
-    <View style={styles.heading}><View style={{flex:1}}><Text style={styles.kicker}>FOOD DATABASE</Text><Text style={styles.title}>Search foods</Text><Text style={styles.sub}>Look up generic foods and branded products with serving-level nutrition.</Text></View><Text style={styles.provider}>FatSecret</Text></View>
-    <TextInput value={query} onChangeText={setQuery} placeholder="Search paneer, oats, milk, dosa..." placeholderTextColor={colors.muted} style={styles.search}/>
-    {!ready?<Text style={styles.note}>Secure connection setup is still required. Add the Supabase project URL and anon key to your local .env file after deploying the Edge Function.</Text>:null}
-    {loading?<Text style={styles.muted}>Searching food database…</Text>:null}
-    {error?<Text style={styles.error}>{error}</Text>:null}
-    {results.map((food)=><Pressable key={food.food_id} onPress={()=>openFood(food)} style={styles.result}>
-      <View style={styles.foodIcon}><Text style={styles.foodIconText}>F</Text></View>
-      <View style={{flex:1}}><Text style={styles.foodName}>{food.food_name}</Text><Text style={styles.meta}>{food.brand_name?food.brand_name+" · ":""}{food.food_type||"Food"}{food.food_description?" · "+food.food_description:""}</Text></View>
-      <Text style={styles.arrow}>›</Text>
-    </Pressable>)}
-    {query.trim().length>=2&&!loading&&!error&&results.length===0?<Text style={styles.muted}>No foods found for this search.</Text>:null}
-    {detail?<View style={styles.detail}>
-      <View style={styles.detailHead}><View style={{flex:1}}><Text style={styles.kicker}>FOOD DETAILS</Text><Text style={styles.foodTitle}>{detail.food_name}</Text><Text style={styles.meta}>{detail.brand_name||detail.food_type||"FatSecret food record"}</Text></View><Pressable onPress={()=>{setDetail(null);setMessage("");}}><Text style={styles.close}>✕</Text></Pressable></View>
-      {servings.length>1?<View style={styles.servingRow}><Text style={styles.section}>Serving size</Text><View style={styles.servingButtons}><Pressable onPress={()=>setServingIndex(v=>Math.max(0,v-1))}><Text style={styles.control}>−</Text></Pressable><Text style={styles.meta}>{serving?.serving_description||"Serving"} ({servingIndex+1}/{servings.length})</Text><Pressable onPress={()=>setServingIndex(v=>Math.min(servings.length-1,v+1))}><Text style={styles.control}>＋</Text></Pressable></View></View>:<Text style={styles.meta}>Serving: {serving?.serving_description||"Standard serving"}</Text>}
-      <Text style={styles.section}>Available nutrition</Text>
-      {serving?nutrientRows.filter(([key])=>numberOrNull(serving[key])!==null).map(([key,label,unit])=><View key={key} style={styles.nutrient}><Text style={styles.meta}>{label}</Text><Text style={styles.nutrientValue}>{numberOrNull(serving[key])} {unit}</Text></View>):<Text style={styles.meta}>Serving nutrition is not available for this record.</Text>}
-      <Text style={styles.note}>Only nutrient values returned by FatSecret are displayed. Missing values are not estimated. FatSecret records may not include all 108 nutrients or food images.</Text>
-      <Pressable disabled={!serving||logging} onPress={logFood} style={styles.logButton}><Text style={styles.logText}>{logging?"Adding…":"＋ Log food to Tracker"}</Text></Pressable>
-      {message?<Text style={styles.success}>{message}</Text>:null}
-    </View>:null}
-    <Text style={styles.disclaimer}>Nutrition and serving data are supplied by FatSecret. Verify the serving size and product label before logging.</Text>
-  </View>;
+function displayAmount(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
-const styles=StyleSheet.create({
- wrap:{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:radius.lg,padding:spacing.md,gap:10},
- heading:{flexDirection:"row",alignItems:"center",gap:8},kicker:{fontSize:9,fontWeight:"800",letterSpacing:1,color:colors.muted},title:{fontSize:20,fontWeight:"800",color:colors.text,marginTop:2},sub:{fontSize:10,color:colors.muted,lineHeight:15,marginTop:3},provider:{fontSize:10,fontWeight:"800",color:colors.primary,backgroundColor:colors.lilac,paddingHorizontal:9,paddingVertical:6,borderRadius:12},
- search:{borderWidth:1,borderColor:colors.border,borderRadius:10,padding:11,color:colors.text,fontSize:12},note:{fontSize:10,color:colors.muted,lineHeight:15,backgroundColor:colors.surfaceMuted,padding:9,borderRadius:8},error:{fontSize:10,color:"#A65B19",lineHeight:15},muted:{fontSize:10,color:colors.muted},result:{flexDirection:"row",alignItems:"center",gap:10,paddingVertical:9,borderBottomWidth:1,borderBottomColor:colors.border},foodIcon:{width:34,height:34,borderRadius:9,backgroundColor:colors.lilac,alignItems:"center",justifyContent:"center"},foodIconText:{fontWeight:"900",color:colors.primary},foodName:{fontSize:12,fontWeight:"800",color:colors.text},meta:{fontSize:9,color:colors.muted,lineHeight:14},arrow:{fontSize:22,color:colors.primary},detail:{borderWidth:1,borderColor:colors.border,borderRadius:12,padding:11,gap:7,backgroundColor:colors.background},detailHead:{flexDirection:"row",alignItems:"flex-start",gap:8},foodTitle:{fontSize:17,fontWeight:"800",color:colors.text,marginVertical:3},close:{fontSize:18,color:colors.muted,padding:3},section:{fontSize:12,fontWeight:"800",color:colors.text},servingRow:{gap:5},servingButtons:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",borderWidth:1,borderColor:colors.border,borderRadius:8,paddingHorizontal:8,paddingVertical:4},control:{fontSize:19,fontWeight:"800",color:colors.primary,paddingHorizontal:8},nutrient:{flexDirection:"row",justifyContent:"space-between",paddingVertical:5,borderBottomWidth:1,borderBottomColor:colors.border},nutrientValue:{fontSize:10,fontWeight:"700",color:colors.text},logButton:{backgroundColor:colors.primary,padding:12,borderRadius:9,alignItems:"center",marginTop:4},logText:{color:"#fff",fontSize:11,fontWeight:"800"},success:{fontSize:10,color:colors.primary,fontWeight:"700"},disclaimer:{fontSize:9,color:colors.muted,lineHeight:14}
+
+function NutritionList({ values }: { values: NutritionValues }) {
+  const rows = NUTRIENT_ROWS.filter(([key]) => typeof values[key] === "number");
+  if (!rows.length) {
+    return <Text style={styles.muted}>No nutrient values were supplied for this serving.</Text>;
+  }
+
+  return (
+    <View style={styles.nutrientList}>
+      {rows.map(([key, label, unit]) => {
+        const value = values[key] as number;
+        const digits = unit === "kcal" ? 0 : unit === "mg" || unit === "mcg" ? 0 : 1;
+        return (
+          <View key={key} style={styles.nutrientRow}>
+            <Text style={styles.nutrientLabel}>{label}</Text>
+            <Text style={styles.nutrientValue}>{value.toFixed(digits)} {unit}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+export default function FatSecretFoodSearch() {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<FoodSearchItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [detailError, setDetailError] = useState("");
+  const [detail, setDetail] = useState<FoodDetail | null>(null);
+  const [servingIndex, setServingIndex] = useState(0);
+  const [quantity, setQuantity] = useState("1");
+  const [logging, setLogging] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    const searchText = query.trim();
+
+    if (searchText.length < 2) {
+      setResults([]);
+      setTotal(0);
+      setPage(0);
+      setSearchError("");
+      setSearchLoading(false);
+      return () => { active = false; };
+    }
+
+    if (!ready) {
+      setResults([]);
+      setTotal(0);
+      setSearchError(
+        "Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to apps/mobile/.env to use the secure food database connection.",
+      );
+      return () => { active = false; };
+    }
+
+    setResults([]);
+    setTotal(0);
+    setPage(0);
+    setDetail(null);
+    setSearchError("");
+
+    const timer = setTimeout(async () => {
+      setSearchLoading(true);
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: anonKey,
+            Authorization: "Bearer " + anonKey,
+          },
+          body: JSON.stringify({ action: "search", query: searchText, page: 0 }),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || "Food search failed.");
+        const data = payload as SearchPayload;
+        if (active) {
+          const foods = asArray<FoodSearchItem>(data.data);
+          setResults(foods);
+          setTotal(numberOrNull(data.total) ?? foods.length);
+          setPage(0);
+        }
+      } catch (error: unknown) {
+        if (active) {
+          setResults([]);
+          setSearchError(error instanceof Error ? error.message : "Could not reach the food database.");
+        }
+      } finally {
+        if (active) setSearchLoading(false);
+      }
+    }, 500);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
+
+  const loadMore = async () => {
+    if (!ready || loadingMore || searchLoading || results.length >= total) return;
+    const nextPage = page + 1;
+    setLoadingMore(true);
+    setSearchError("");
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: anonKey,
+          Authorization: "Bearer " + anonKey,
+        },
+        body: JSON.stringify({ action: "search", query: query.trim(), page: nextPage }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Could not load more foods.");
+      const data = payload as SearchPayload;
+      const foods = asArray<FoodSearchItem>(data.data);
+      setResults((previous) => [...previous, ...foods.filter((food) => !previous.some((item) => item.food_id === food.food_id))]);
+      setTotal(numberOrNull(data.total) ?? total);
+      setPage(nextPage);
+    } catch (error: unknown) {
+      setSearchError(error instanceof Error ? error.message : "Could not load more foods.");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const openFood = async (food: FoodSearchItem) => {
+    if (!ready) return;
+    setDetailLoading(true);
+    setDetailError("");
+    setMessage("");
+    setSaved(false);
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: anonKey,
+          Authorization: "Bearer " + anonKey,
+        },
+        body: JSON.stringify({ action: "detail", foodId: food.food_id }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Could not load food details.");
+      if (!payload.data) throw new Error("The food database returned no serving details for this item.");
+      setDetail(payload.data as FoodDetail);
+      setServingIndex(0);
+      setQuantity("1");
+    } catch (error: unknown) {
+      setDetailError(error instanceof Error ? error.message : "Could not load food details.");
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const servings = useMemo(
+    () => asArray<FatSecretServing>(detail?.servings?.serving),
+    [detail],
+  );
+  const selectedServing = servings[servingIndex] || null;
+  const selectedServingNutrients = useMemo(
+    () => extractServingNutrients(selectedServing),
+    [selectedServing],
+  );
+  const per100gData = useMemo(() => derivePer100g(servings), [servings]);
+  const canUseGrams = Object.keys(per100gData.nutrients).length > 0;
+  const servingGrams = servingWeightGrams(selectedServing);
+  const selectedServingLabel = String(selectedServing?.serving_description || "Serving as listed");
+
+  useEffect(() => {
+    if (!selectedServing) return;
+    setQuantity(canUseGrams ? displayAmount(servingGrams ?? 100) : "1");
+    setSaved(false);
+    setMessage("");
+  }, [selectedServing, canUseGrams]);
+
+  const quantityValue = Number(quantity.replace(",", "."));
+  const quantityValid =
+    Number.isFinite(quantityValue) &&
+    quantityValue > 0 &&
+    quantityValue <= (canUseGrams ? 10000 : 50);
+
+  const calculated = useMemo(() => {
+    if (!quantityValid) return {};
+    return canUseGrams
+      ? scaleNutrition(per100gData.nutrients, quantityValue / 100)
+      : scaleNutrition(selectedServingNutrients, quantityValue);
+  }, [quantityValid, canUseGrams, per100gData, quantityValue, selectedServingNutrients]);
+
+  const quantityLabel = canUseGrams
+    ? `${displayAmount(quantityValue || 0)} g`
+    : `${displayAmount(quantityValue || 0)} × ${selectedServingLabel}`;
+
+  const logFood = async () => {
+    if (!detail || !quantityValid || !Object.keys(calculated).length) return;
+    setLogging(true);
+    setMessage("");
+    try {
+      const foodName = detail.food_name || "Food item";
+      const result = await addFoodToLocalTracker({
+        name: `${foodName} (${quantityLabel})`,
+        quantityLabel,
+        servingDescription: selectedServingLabel,
+        nutrients: calculated,
+        source: "FatSecret",
+      });
+      setSaved(true);
+      setMessage(`Added to ${result.mealType} in Tracker.`);
+    } catch (error: unknown) {
+      setMessage(error instanceof Error ? error.message : "Could not save this food. Please try again.");
+    } finally {
+      setLogging(false);
+    }
+  };
+
+  return (
+    <View style={styles.wrap}>
+      <View style={styles.heading}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.kicker}>FOOD DATABASE</Text>
+          <Text style={styles.title}>Search foods</Text>
+          <Text style={styles.sub}>Find a food, review its listed serving and log the amount you actually ate.</Text>
+        </View>
+        <Text style={styles.provider}>Food search</Text>
+      </View>
+
+      <TextInput
+        value={query}
+        onChangeText={(value) => { setQuery(value); setSearchError(""); }}
+        placeholder="Search paneer, dal, oats, milk, pasta…"
+        placeholderTextColor={colors.muted}
+        style={styles.search}
+        returnKeyType="search"
+        autoCorrect={false}
+      />
+
+      <Text style={styles.section}>Popular searches</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestions}>
+        {POPULAR_SEARCHES.map((term) => (
+          <Pressable key={term} onPress={() => setQuery(term)} style={styles.suggestion}>
+            <Text style={styles.suggestionText}>{term}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      {!ready ? (
+        <Text style={styles.note}>
+          Secure food search is not configured yet. Add the public Supabase URL and publishable/anon key to apps/mobile/.env. FatSecret credentials stay inside Supabase.
+        </Text>
+      ) : null}
+
+      {searchLoading ? <Text style={styles.muted}>Searching the food database…</Text> : null}
+      {searchError ? <Text style={styles.error}>{searchError}</Text> : null}
+
+      {results.map((food) => (
+        <Pressable key={food.food_id} onPress={() => openFood(food)} style={styles.result}>
+          <View style={styles.foodIcon}><Text style={styles.foodIconText}>F</Text></View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.foodName}>{food.food_name}</Text>
+            <Text style={styles.meta}>
+              {food.brand_name ? food.brand_name + " · " : ""}
+              {food.food_type || "Food"}
+            </Text>
+            {food.food_description ? <Text style={styles.description} numberOfLines={2}>{food.food_description}</Text> : null}
+          </View>
+          <Text style={styles.arrow}>›</Text>
+        </Pressable>
+      ))}
+
+      {query.trim().length >= 2 && !searchLoading && !searchError && results.length === 0 ? (
+        <Text style={styles.muted}>No matching foods found. Try another spelling or enter nutrition manually in Tracker.</Text>
+      ) : null}
+
+      {results.length > 0 && results.length < total ? (
+        <Pressable onPress={loadMore} disabled={loadingMore} style={styles.moreButton}>
+          <Text style={styles.moreText}>{loadingMore ? "Loading…" : `Load more foods · ${Math.max(0, total - results.length)} remaining`}</Text>
+        </Pressable>
+      ) : null}
+
+      {detailLoading ? <Text style={styles.muted}>Loading serving and nutrition details…</Text> : null}
+      {detailError ? <Text style={styles.error}>{detailError}</Text> : null}
+
+      {detail ? (
+        <View style={styles.detail}>
+          <View style={styles.detailHead}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.kicker}>SELECTED FOOD</Text>
+              <Text style={styles.foodTitle}>{detail.food_name || "Food item"}</Text>
+              <Text style={styles.meta}>{detail.brand_name || detail.food_type || "FatSecret food record"}</Text>
+            </View>
+            <Pressable onPress={() => { setDetail(null); setMessage(""); setSaved(false); }} style={styles.closeButton}>
+              <Text style={styles.close}>✕</Text>
+            </Pressable>
+          </View>
+
+          {servings.length ? (
+            <>
+              <Text style={styles.section}>Choose a declared serving</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.servingOptions}>
+                {servings.map((item, index) => (
+                  <Pressable
+                    key={String(item.serving_id ?? index)}
+                    onPress={() => setServingIndex(index)}
+                    style={[styles.servingChip, servingIndex === index && styles.servingChipActive]}
+                  >
+                    <Text style={[styles.servingChipText, servingIndex === index && styles.servingChipTextActive]} numberOfLines={2}>
+                      {String(item.serving_description || `Serving ${index + 1}`)}
+                    </Text>
+                    {servingWeightGrams(item) !== null ? (
+                      <Text style={[styles.servingChipSub, servingIndex === index && styles.servingChipTextActive]}>
+                        {servingWeightGrams(item)?.toFixed(0)} g
+                      </Text>
+                    ) : null}
+                  </Pressable>
+                ))}
+              </ScrollView>
+              <Text style={styles.meta}>
+                Selected serving: {selectedServingLabel}
+                {servingGrams !== null ? ` · ${servingGrams.toFixed(1)} g` : " · gram weight not supplied"}
+              </Text>
+            </>
+          ) : (
+            <Text style={styles.note}>This food record does not contain a declared serving list. It cannot be logged until serving nutrition is available.</Text>
+          )}
+
+          <View style={styles.nutritionSection}>
+            <Text style={styles.section}>Nutrition per 100 g</Text>
+            {Object.keys(per100gData.nutrients).length ? (
+              <>
+                <NutritionList values={per100gData.nutrients} />
+                <Text style={styles.note}>{per100gData.basis}</Text>
+              </>
+            ) : (
+              <Text style={styles.muted}>Per-100-g values are not available because FatSecret did not supply a gram-based serving. No conversion from ml or cups is assumed.</Text>
+            )}
+          </View>
+
+          <View style={styles.nutritionSection}>
+            <Text style={styles.section}>Nutrition per selected serving</Text>
+            <NutritionList values={selectedServingNutrients} />
+            <Text style={styles.note}>Values are shown exactly for the selected serving as returned by FatSecret. Missing nutrients remain blank.</Text>
+          </View>
+
+          {selectedServing ? (
+            <View style={styles.quantityCard}>
+              <Text style={styles.section}>Your amount</Text>
+              <Text style={styles.meta}>
+                {canUseGrams ? "Enter the weight you ate. Nutrition is scaled from the per-100-g values." : "Enter how many of the declared servings you ate. Gram conversion is unavailable."}
+              </Text>
+              <View style={styles.quantityRow}>
+                <TextInput
+                  value={quantity}
+                  onChangeText={(value) => { setQuantity(value.replace(",", ".").replace(/[^0-9.]/g, "")); setSaved(false); setMessage(""); }}
+                  keyboardType="decimal-pad"
+                  style={styles.quantityInput}
+                  selectTextOnFocus
+                />
+                <Text style={styles.quantityUnit}>{canUseGrams ? "grams" : "servings"}</Text>
+              </View>
+              {!quantityValid ? <Text style={styles.error}>Enter an amount greater than zero.</Text> : null}
+              <Text style={styles.section}>Calculated nutrition · {quantityLabel}</Text>
+              <NutritionList values={calculated} />
+              <Pressable disabled={!quantityValid || !Object.keys(calculated).length || logging || saved} onPress={logFood} style={[styles.logButton, (logging || saved) && styles.logButtonDisabled]}>
+                <Text style={styles.logText}>{logging ? "Adding…" : saved ? "✓ Added to Tracker" : "＋ Log food to Tracker"}</Text>
+              </Pressable>
+              {message ? <Text style={saved ? styles.success : styles.error}>{message}</Text> : null}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      <View style={styles.coverageNote}>
+        <Text style={styles.noteTitle}>Database coverage</Text>
+        <Text style={styles.note}>
+          FatSecret Basic and Premier Free datasets are US-only. Some Indian regional dishes may not have an exact match. If a suitable record is missing, use Tracker → Add food to enter values from a verified package label or recipe. FitnessTrek does not fill missing nutrition with guesses.
+        </Text>
+      </View>
+
+      <Pressable onPress={() => { void Linking.openURL("https://platform.fatsecret.com"); }} style={styles.attribution}>
+        <Image
+          source={{ uri: "https://platform.fatsecret.com/api/static/images/powered_by_fatsecret_horizontal_brand.png" }}
+          style={styles.attributionImage}
+          resizeMode="contain"
+          accessibilityLabel="Nutrition information provided by FatSecret Platform API"
+        />
+      </Pressable>
+      <Text style={styles.disclaimer}>Nutrition and serving information are provided by FatSecret. Values vary by food record and may be incomplete; check the package or recipe where applicable.</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.md, gap: 11 },
+  heading: { flexDirection: "row", alignItems: "center", gap: 8 },
+  kicker: { fontSize: 9, fontWeight: "800", letterSpacing: 1, color: colors.muted },
+  title: { fontSize: 20, fontWeight: "800", color: colors.text, marginTop: 2 },
+  sub: { fontSize: 10, color: colors.muted, lineHeight: 15, marginTop: 3 },
+  provider: { fontSize: 10, fontWeight: "800", color: colors.primary, backgroundColor: colors.lilac, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 12 },
+  search: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, color: colors.text, fontSize: 13, backgroundColor: colors.background },
+  section: { fontSize: 12, fontWeight: "800", color: colors.text },
+  suggestions: { flexDirection: "row", gap: 7, paddingRight: 4 },
+  suggestion: { borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingHorizontal: 11, paddingVertical: 7, backgroundColor: colors.background },
+  suggestionText: { fontSize: 10, color: colors.primary, fontWeight: "700" },
+  note: { fontSize: 10, color: colors.muted, lineHeight: 15, backgroundColor: colors.surfaceMuted, padding: 9, borderRadius: 8 },
+  error: { fontSize: 10, color: "#A65B19", lineHeight: 15 },
+  muted: { fontSize: 10, color: colors.muted, lineHeight: 15 },
+  result: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: colors.border },
+  foodIcon: { width: 34, height: 34, borderRadius: 9, backgroundColor: colors.lilac, alignItems: "center", justifyContent: "center" },
+  foodIconText: { fontWeight: "900", color: colors.primary },
+  foodName: { fontSize: 12, fontWeight: "800", color: colors.text },
+  meta: { fontSize: 9, color: colors.muted, lineHeight: 14 },
+  description: { fontSize: 9, color: colors.muted, lineHeight: 13, marginTop: 2 },
+  arrow: { fontSize: 22, color: colors.primary },
+  moreButton: { borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 10, alignItems: "center" },
+  moreText: { fontSize: 10, color: colors.primary, fontWeight: "800" },
+  detail: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 11, gap: 10, backgroundColor: colors.background },
+  detailHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  foodTitle: { fontSize: 17, fontWeight: "800", color: colors.text, marginVertical: 3 },
+  closeButton: { width: 30, height: 30, borderRadius: 9, backgroundColor: colors.surfaceMuted, alignItems: "center", justifyContent: "center" },
+  close: { fontSize: 16, color: colors.muted },
+  servingOptions: { flexDirection: "row", gap: 7, paddingRight: 4 },
+  servingChip: { minWidth: 104, maxWidth: 150, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: colors.surface, gap: 3 },
+  servingChipActive: { borderColor: colors.primary, backgroundColor: colors.lilac },
+  servingChipText: { color: colors.text, fontSize: 10, fontWeight: "700" },
+  servingChipTextActive: { color: colors.primary },
+  servingChipSub: { color: colors.muted, fontSize: 9 },
+  nutritionSection: { gap: 6 },
+  nutrientList: { borderTopWidth: 1, borderTopColor: colors.border },
+  nutrientRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.border },
+  nutrientLabel: { flex: 1, color: colors.muted, fontSize: 10 },
+  nutrientValue: { color: colors.text, fontSize: 10, fontWeight: "700" },
+  quantityCard: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, gap: 8, backgroundColor: colors.surface },
+  quantityRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  quantityInput: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 10, color: colors.text, backgroundColor: colors.background, fontSize: 16, fontWeight: "800" },
+  quantityUnit: { width: 74, color: colors.muted, fontSize: 11, fontWeight: "700" },
+  logButton: { backgroundColor: colors.primary, padding: 12, borderRadius: 9, alignItems: "center", marginTop: 3 },
+  logButtonDisabled: { opacity: 0.55 },
+  logText: { color: "#FFF", fontSize: 11, fontWeight: "800" },
+  success: { fontSize: 10, color: "#2E8061", fontWeight: "700" },
+  coverageNote: { gap: 5 },
+  noteTitle: { fontSize: 11, color: colors.text, fontWeight: "800" },
+  attribution: { alignItems: "flex-start", paddingVertical: 2 },
+  attributionImage: { width: 190, height: 30 },
+  disclaimer: { fontSize: 9, color: colors.muted, lineHeight: 14 },
 });
