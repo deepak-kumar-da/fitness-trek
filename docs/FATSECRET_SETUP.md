@@ -59,3 +59,23 @@ Once the function is deployed, the Expo app can call it with the Supabase projec
 The app displays the source-declared serving values and derives per-100-g values only when a gram-based serving is present. It does not convert cups or millilitres to grams. If the source has no gram serving, the user can log a number of declared servings instead. Missing nutrients stay unavailable.
 
 The app displays the official FatSecret attribution badge in the Food Database component. Before publishing to app stores, include the required listing phrase: **Powered by fatsecret nutrition API (www.fatsecret.com)**. Keep the attribution badge/snippet on the published website too. See [FOOD_DATA_SOURCES.md](FOOD_DATA_SOURCES.md).
+
+
+## 8. USDA fallback key (recommended)
+
+The food search now falls back to USDA FoodData Central when FatSecret returns no results or its proxy/IP authentication is rejected. USDA data are public domain (CC0 1.0), and the fallback searches Foundation, SR Legacy and Survey (FNDDS) generic foods.
+
+1. Get a free personal API key from [USDA FoodData Central](https://fdc.nal.usda.gov/api-key-signup/).
+2. Store it as a Supabase Function secret (never in Expo or GitHub):
+
+```powershell
+supabase secrets set FDC_API_KEY="YOUR_USDA_API_KEY" --project-ref YOUR_SUPABASE_PROJECT_REF
+```
+
+3. Redeploy the function after pulling the latest repository changes:
+
+```powershell
+supabase functions deploy fatsecret --project-ref YOUR_SUPABASE_PROJECT_REF
+```
+
+If `FDC_API_KEY` is not set, the function uses USDA's shared `DEMO_KEY` for light testing only (30 requests/hour and 50/day per IP). A personal key is documented at 1,000 requests/hour. USDA's generic datasets are US-centric and do not guarantee complete Indian regional-dish coverage.
