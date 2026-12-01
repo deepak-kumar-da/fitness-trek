@@ -30,7 +30,9 @@ async function getAccessToken() {
   if (!clientId || !clientSecret) throw new Error("FatSecret server credentials are not configured.");
 
   const basic = btoa(clientId + ":" + clientSecret);
-  const body = new URLSearchParams({ grant_type: "client_credentials", scope: "basic" });
+  const configuredScope = Deno.env.get("FATSECRET_SCOPE")?.trim().toLowerCase();
+  const scope = configuredScope === "premier" ? "premier" : "basic";
+  const body = new URLSearchParams({ grant_type: "client_credentials", scope });
   const response = await fetch("https://oauth.fatsecret.com/connect/token", {
     method: "POST",
     headers: {
