@@ -22,6 +22,10 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Unexpected food database error.";
 }
 
+function fatSecretScope() {
+  return Deno.env.get("FATSECRET_SCOPE")?.trim().toLowerCase() === "premier" ? "premier" : "basic";
+}
+
 async function getAccessToken() {
   if (cachedToken && Date.now() < tokenExpiresAt - 60_000) return cachedToken;
 
@@ -30,8 +34,7 @@ async function getAccessToken() {
   if (!clientId || !clientSecret) throw new Error("FatSecret server credentials are not configured.");
 
   const basic = btoa(clientId + ":" + clientSecret);
-  const configuredScope = Deno.env.get("FATSECRET_SCOPE")?.trim().toLowerCase();
-  const scope = configuredScope === "premier" ? "premier" : "basic";
+  const scope = fatSecretScope();
   const body = new URLSearchParams({ grant_type: "client_credentials", scope });
   const response = await fetch("https://oauth.fatsecret.com/connect/token", {
     method: "POST",
@@ -75,15 +78,16 @@ async function callFatSecret(params: Record<string, string>) {
 }
 
 async function searchFatSecret(query: string, page: number) {
+  const premier = fatSecretScope() === "premier";
   const result = await callFatSecret({
-    method: "foods.search",
+    method: premier ? "foods.search.v6" : "foods.search",
     ...fatSecretRegionParams(),
     search_expression: query,
     page_number: String(page),
     max_results: "20",
   });
-  const search = result.foods ?? {};
-  const raw = search.food;
+  const search = premier ? (result.foods_search ?? {}) : (result.foods ?? {});
+  const raw = premier ? search.results?.food : search.food;
   const foods = raw == null ? [] : Array.isArray(raw) ? raw : [raw];
   return {
     data: foods.map((food: Record<string, unknown>) => ({ ...food, provider: "FatSecret" })),
@@ -283,7 +287,8 @@ Deno.serve(async (req: Request) => {
         return json({ data: await getUsdaFood(fdcId) });
       }
       if (!/^\d+$/.test(foodId)) return json({ error: "A valid FatSecret food ID is required." }, 400);
-      const result = await callFatSecret({ method: "food.get.v5", food_id: foodId, ...fatSecretRegionParams() });
+      const detailMethod = fatSecretScope() === "premier" ? "food.get.v6" : "food.get.v5";
+      const result = await callFatSecret({ method: detailMethod, food_id: foodId, ...fatSecretRegionParams() });
       return json({
         data: result.food ? { ...result.food, provider: "FatSecret" } : null,
       });
