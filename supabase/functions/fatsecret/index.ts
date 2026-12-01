@@ -74,14 +74,14 @@ async function callFatSecret(params: Record<string, string>) {
 
 async function searchFatSecret(query: string, page: number) {
   const result = await callFatSecret({
-    method: "foods.search.v6",
+    method: "foods.search",
     ...fatSecretRegionParams(),
     search_expression: query,
     page_number: String(page),
     max_results: "20",
   });
-  const search = result.foods_search ?? result.foods ?? {};
-  const raw = search.results?.food ?? search.food ?? null;
+  const search = result.foods ?? {};
+  const raw = search.food;
   const foods = raw == null ? [] : Array.isArray(raw) ? raw : [raw];
   return {
     data: foods.map((food: Record<string, unknown>) => ({ ...food, provider: "FatSecret" })),
@@ -269,7 +269,7 @@ Deno.serve(async (req: Request) => {
         return json({ data: await getUsdaFood(fdcId) });
       }
       if (!/^\d+$/.test(foodId)) return json({ error: "A valid FatSecret food ID is required." }, 400);
-      const result = await callFatSecret({ method: "food.get.v6", food_id: foodId, ...fatSecretRegionParams() });
+      const result = await callFatSecret({ method: "food.get.v5", food_id: foodId, ...fatSecretRegionParams() });
       return json({
         data: result.food ? { ...result.food, provider: "FatSecret" } : null,
       });
