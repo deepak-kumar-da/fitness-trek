@@ -130,6 +130,8 @@ export default function FatSecretFoodSearch() {
     setTotal(0);
     setPage(0);
     setDetail(null);
+    setDetailError("");
+    setSaved(false);
     setSearchError("");
     setSourceNotice("");
 
@@ -209,6 +211,7 @@ export default function FatSecretFoodSearch() {
   const openFood = async (food: FoodSearchItem) => {
     if (!ready) return;
     setDetailLoading(true);
+    setDetail(null);
     setDetailError("");
     setMessage("");
     setSaved(false);
