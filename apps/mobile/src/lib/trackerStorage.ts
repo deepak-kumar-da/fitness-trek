@@ -171,8 +171,8 @@ export async function refreshExpiredFatSecretMeals(day: any, now: Date = new Dat
         if (!response.ok || !payload.data) throw new Error(payload.error || "Could not refresh FatSecret nutrition.");
         const detail = payload.data;
         const servings = asArray<FatSecretServing>(detail.servings?.serving);
-        const selected = servings.find((item) => String(item.serving_id) === String(entry.servingId)) || servings[0];
-        if (!selected) throw new Error("The saved serving is no longer available.");
+        const selected = servings.find((item) => String(item.serving_id) === String(entry.servingId));
+        if (entry.quantityMode === "servings" && !selected) throw new Error("The saved serving is no longer available.");
 
         let values: NutritionValues = {};
         if (entry.quantityMode === "servings") {
@@ -191,7 +191,7 @@ export async function refreshExpiredFatSecretMeals(day: any, now: Date = new Dat
           ...entry,
           name: `${detail.food_name || "FatSecret food"} (${entry.quantityLabel || "saved amount"})`,
           ...trackerNutrients(values),
-          servingDescription: String(selected.serving_description || entry.servingDescription || ""),
+          servingDescription: String(selected?.serving_description || entry.servingDescription || ""),
           nutritionExpiresAt: now.getTime() + FATSECRET_CACHE_TTL_MS,
           nutritionRefreshFailed: false,
         };
