@@ -287,7 +287,7 @@ export default function FatSecretFoodSearch() {
         quantityLabel,
         servingDescription: selectedServingLabel,
         nutrients: calculated,
-        source: "FatSecret",
+        source: detail.provider || "FatSecret",
       });
       setSaved(true);
       setMessage(`Added to ${result.mealType} in Tracker.`);
