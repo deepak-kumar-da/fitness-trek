@@ -296,7 +296,7 @@ export default function FatSecretFoodSearch() {
         nutrients: calculated,
         source: detail.provider || "FatSecret",
         sourceId: detail.food_id ? String(detail.food_id) : undefined,
-        servingId: selectedServing?.serving_id ? String(selectedServing.serving_id) : undefined,
+        servingId: selectedServing?.serving_id !== undefined && selectedServing?.serving_id !== null ? String(selectedServing.serving_id) : undefined,
         quantityMode: canUseGrams ? "grams" : "servings",
         quantityGrams: canUseGrams ? quantityValue : undefined,
         servingsCount: canUseGrams ? undefined : quantityValue,
