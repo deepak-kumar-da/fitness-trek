@@ -79,3 +79,11 @@ supabase functions deploy fatsecret --project-ref YOUR_SUPABASE_PROJECT_REF
 ```
 
 If `FDC_API_KEY` is not set, the function uses USDA's shared `DEMO_KEY` for light testing only (30 requests/hour and 50/day per IP). A personal key is documented at 1,000 requests/hour. USDA's generic datasets are US-centric and do not guarantee complete Indian regional-dish coverage.
+
+### Optional regional FatSecret dataset
+
+If the FatSecret account is upgraded to the Premier business tier and includes the India dataset, set `FATSECRET_REGION=IN` as a Supabase Function secret. The function will pass it to both search and detail requests. Do not set this on Basic or Premier Free; those editions are US-only.
+
+```powershell
+supabase secrets set FATSECRET_REGION="IN" --project-ref YOUR_SUPABASE_PROJECT_REF
+```
