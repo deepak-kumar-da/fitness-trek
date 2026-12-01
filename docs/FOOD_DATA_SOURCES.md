@@ -6,7 +6,7 @@ Food search uses the FatSecret Platform API first and falls back to USDA FoodDat
 
 - Search method: `foods.search.v6`
 - Food detail method: `food.get.v6`
-- API credentials: `FATSECRET_CLIENT_ID` and `FATSECRET_CLIENT_SECRET` remain in Supabase Function secrets only.
+- API credentials: `FATSECRET_CLIENT_ID` and `FATSECRET_CLIENT_SECRET` remain in Supabase Function secrets only. Optional `FATSECRET_REGION` can select a country dataset when the FatSecret account tier permits it; without it, FatSecret defaults to the US dataset.
 - App credentials: only the public Supabase URL and publishable/anon key are used by the Expo client.
 - Attribution: the Food Database component displays the official **Powered by fatsecret Platform API** badge for FatSecret results. USDA results link to FoodData Central and identify its CC0 1.0 public-domain data.
 
@@ -25,7 +25,7 @@ Official references:
 
 ## Regional coverage limitation
 
-FatSecret Basic and Premier Free currently provide the US dataset. Access to more than 62 country-specific datasets is listed under the Premier business offering. USDA Foundation, SR Legacy and FNDDS are also US-centric generic-food datasets. These sources can return some common Indian ingredients or dishes, but neither guarantees complete India-specific coverage or exact regional recipes. A missing result is not evidence that a food does not exist.
+FatSecret Basic and Premier Free currently provide the US dataset. Access to more than 62 country-specific datasets is listed under the Premier business offering. If that tier is obtained, the Edge Function supports a `FATSECRET_REGION=IN` secret for India; setting this on Basic/Premier Free is not supported. USDA Foundation, SR Legacy and FNDDS are also US-centric generic-food datasets. These sources can return some common Indian ingredients or dishes, but neither guarantees complete India-specific coverage or exact regional recipes. A missing result is not evidence that a food does not exist.
 
 FitnessTrek does not fill this gap with invented nutrition values. If an exact record is unavailable, use the manual Tracker form with values from a verified package label or a documented recipe. Do not substitute a different dish just because its name looks similar.
 
