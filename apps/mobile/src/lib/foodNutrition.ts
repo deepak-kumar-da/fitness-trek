@@ -90,7 +90,7 @@ export function scaleNutrition(values: NutritionValues, factor: number): Nutriti
   return scaled;
 }
 
-export function derivePer100g(servings: FatSecretServing[]): {
+export function derivePer100g(servings: FatSecretServing[], sourceName = "FatSecret"): {
   nutrients: NutritionValues;
   basis: string;
 } {
@@ -118,8 +118,8 @@ export function derivePer100g(servings: FatSecretServing[]): {
   return {
     nutrients,
     basis: exact100
-      ? "Per 100 g, as listed by FatSecret."
-      : `Per 100 g, calculated from FatSecret's declared “${label}” (${grams.toFixed(1)} g) serving.`,
+      ? `Per 100 g, as listed by ${sourceName}.`
+      : `Per 100 g, calculated from ${sourceName}'s declared “${label}” (${grams.toFixed(1)} g) serving.`,
   };
 }
 
