@@ -243,6 +243,18 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Search text must be 2–100 characters." }, 400);
       }
       const page = Math.max(0, Math.min(100, Number(input.page) || 0));
+      const requestedProvider = String(input.provider || "");
+
+      if (requestedProvider === "USDA") {
+        return json(await searchUsda(query, page));
+      }
+      if (requestedProvider === "FatSecret") {
+        try {
+          return json(await searchFatSecret(query, page));
+        } catch (error) {
+          return json({ error: "FatSecret could not load the next results page: " + errorMessage(error) }, 502);
+        }
+      }
 
       let fatSecretError = "";
       try {
