@@ -47,8 +47,15 @@ POST JSON to the function:
 { "action": "detail", "foodId": "12345" }
 ```
 
-The function requests the FatSecret `basic` OAuth scope and returns the upstream food data. Some fields, images, food attributes, or newer API versions may require a higher FatSecret edition. Do not assume all 108 nutrients or images are available for every record.
+The function requests the FatSecret `basic` OAuth scope, uses `foods.search.v4` with `food.get.v5`, and returns the upstream food data. FatSecret Basic and Premier Free datasets are US-only; country-specific datasets beyond the US require the Premier business offering. This means Indian regional dish coverage may be incomplete. Some fields, images, food attributes, or newer API versions may require a higher FatSecret edition. Do not assume all 108 nutrients or images are available for every record.
 
 ## 6. App-side call
 
 Once the function is deployed, the Expo app can call it with the Supabase project URL and the public Supabase anon key. Those are public client configuration values; the FatSecret secret remains server-side. Add the function URL and anon key to the app's existing Supabase client configuration, not the FatSecret credentials.
+
+
+## 7. Serving calculations and attribution
+
+The app displays the source-declared serving values and derives per-100-g values only when a gram-based serving is present. It does not convert cups or millilitres to grams. If the source has no gram serving, the user can log a number of declared servings instead. Missing nutrients stay unavailable.
+
+The app displays the official FatSecret attribution badge in the Food Database component. Before publishing to app stores, include the required listing phrase: **Powered by fatsecret nutrition API (www.fatsecret.com)**. Keep the attribution badge/snippet on the published website too. See [FOOD_DATA_SOURCES.md](FOOD_DATA_SOURCES.md).
