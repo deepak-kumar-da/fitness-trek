@@ -284,7 +284,7 @@ export default function FatSecretFoodSearch() {
     : `${displayAmount(quantityValue || 0)} × ${selectedServingLabel}`;
 
   const logFood = async () => {
-    if (!detail || !quantityValid || !Object.keys(calculated).length) return;
+    if (!detail || !quantityValid || !Object.keys(calculated).length || logging || saved) return;
     setLogging(true);
     setMessage("");
     try {
