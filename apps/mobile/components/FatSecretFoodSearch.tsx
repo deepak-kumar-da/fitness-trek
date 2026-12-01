@@ -107,6 +107,9 @@ export default function FatSecretFoodSearch() {
       setTotal(0);
       setPage(0);
       setSearchError("");
+      setSourceNotice("");
+      setDetail(null);
+      setDetailError("");
       setSearchLoading(false);
       return () => { active = false; };
     }
@@ -115,6 +118,8 @@ export default function FatSecretFoodSearch() {
       setResults([]);
       setTotal(0);
       setSearchLoading(false);
+      setSourceNotice("");
+      setDetailError("");
       setSearchError(
         "Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to apps/mobile/.env to use the secure food database connection.",
       );
@@ -340,7 +345,7 @@ export default function FatSecretFoodSearch() {
             <Text style={styles.foodName}>{food.food_name}</Text>
             <Text style={styles.meta}>
               {food.brand_name ? food.brand_name + " · " : ""}
-              {food.provider || food.food_type || "Food"}
+              {food.food_type ? food.food_type + " · " : ""}{food.provider || "Food"}
             </Text>
             {food.food_description ? <Text style={styles.description} numberOfLines={2}>{food.food_description}</Text> : null}
           </View>
@@ -419,7 +424,7 @@ export default function FatSecretFoodSearch() {
                 <Text style={styles.note}>{per100gData.basis}</Text>
               </>
             ) : (
-              <Text style={styles.muted}>Per-100-g values are not available because FatSecret did not supply a gram-based serving. No conversion from ml or cups is assumed.</Text>
+              <Text style={styles.muted}>{per100gData.basis} No conversion from ml or cups is assumed.</Text>
             )}
           </View>
 
