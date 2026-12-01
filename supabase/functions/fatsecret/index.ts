@@ -75,6 +75,7 @@ async function callFatSecret(params: Record<string, string>) {
 async function searchFatSecret(query: string, page: number) {
   const result = await callFatSecret({
     method: "foods.search.v6",
+    ...fatSecretRegionParams(),
     search_expression: query,
     page_number: String(page),
     max_results: "20",
@@ -87,6 +88,11 @@ async function searchFatSecret(query: string, page: number) {
     total: Number(result.foods?.total_results) || foods.length,
     provider: "FatSecret",
   };
+}
+
+function fatSecretRegionParams(): Record<string, string> {
+  const region = Deno.env.get("FATSECRET_REGION")?.trim().toUpperCase();
+  return region ? { region } : {};
 }
 
 function fdcApiKey() {
@@ -262,7 +268,7 @@ Deno.serve(async (req: Request) => {
         return json({ data: await getUsdaFood(fdcId) });
       }
       if (!/^\d+$/.test(foodId)) return json({ error: "A valid FatSecret food ID is required." }, 400);
-      const result = await callFatSecret({ method: "food.get.v6", food_id: foodId });
+      const result = await callFatSecret({ method: "food.get.v6", food_id: foodId, ...fatSecretRegionParams() });
       return json({
         data: result.food ? { ...result.food, provider: "FatSecret" } : null,
       });
