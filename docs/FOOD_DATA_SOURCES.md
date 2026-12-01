@@ -4,8 +4,8 @@
 
 Food search uses the FatSecret Platform API first and falls back to USDA FoodData Central when FatSecret returns no match or is unavailable. Both calls run through the Supabase Edge Function at `supabase/functions/fatsecret`.
 
-- Search method: `foods.search.v6`
-- Food detail method: `food.get.v6`
+- Search method: `foods.search` (Basic scope, v1)
+- Food detail method: `food.get.v5`
 - API credentials: `FATSECRET_CLIENT_ID` and `FATSECRET_CLIENT_SECRET` remain in Supabase Function secrets only. Optional `FATSECRET_REGION` can select a country dataset when the FatSecret account tier permits it; without it, FatSecret defaults to the US dataset.
 - App credentials: only the public Supabase URL and publishable/anon key are used by the Expo client.
 - Attribution: the Food Database component displays the official **Powered by fatsecret Platform API** badge for FatSecret results. USDA results link to FoodData Central and identify its CC0 1.0 public-domain data.
@@ -18,8 +18,8 @@ USDA fallback:
 
 Official references:
 - [USDA FoodData Central API guide](https://fdc.nal.usda.gov/api-guide/)
-- [FatSecret Foods Search v6](https://platform.fatsecret.com/docs/v6/foods.search)
-- [FatSecret Food Get v6](https://platform.fatsecret.com/docs/v6/food.get)
+- [FatSecret Foods Search v1](https://platform.fatsecret.com/docs/v1/foods.search)
+- [FatSecret Food Get v5](https://platform.fatsecret.com/docs/v5/food.get)
 - [FatSecret API editions and dataset coverage](https://platform.fatsecret.com/api-editions)
 - [FatSecret attribution policy](https://platform.fatsecret.com/attribution)
 
