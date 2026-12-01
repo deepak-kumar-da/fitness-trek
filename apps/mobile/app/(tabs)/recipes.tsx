@@ -66,6 +66,11 @@ export default function RecipesScreen(){
    <Pressable onPress={()=>{setCategory("All");setSearch("");}} style={{alignSelf:"flex-start",backgroundColor:"#B9A7FF",borderRadius:10,paddingHorizontal:14,paddingVertical:9,marginTop:4}}><Text style={{color:"#302B49",fontSize:11,fontWeight:"800"}}>Explore recipes  →</Text></Pressable>
   </View>
   <TextInput value={search} onChangeText={setSearch} placeholder="Search recipes, ingredients or cuisines…" placeholderTextColor={colors.muted} style={s.search}/>
+  <View style={{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:15,padding:13,gap:7}}>
+   <Text style={{fontSize:13,fontWeight:"800",color:colors.text}}>Search foods to log</Text>
+   <Text style={s.muted}>Find ingredients and packaged foods with nutrition information.</Text>
+   <FatSecretFoodSearch />
+  </View>
   <Text style={s.section}>New this week</Text>
   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:11,paddingBottom:4}}>
    {recipes.filter(r=>["paneer","masala-dosa","tofu-stirfry","overnight-oats"].includes(r.id)).map(r=><Pressable key={r.id} onPress={()=>open(r)} style={{width:210,backgroundColor:colors.surface,borderRadius:16,borderWidth:1,borderColor:colors.border,overflow:"hidden"}}>
@@ -87,11 +92,6 @@ export default function RecipesScreen(){
    <Pressable onPress={()=>open(r)}><Image source={{uri:r.image}} style={s.photo} resizeMode="cover"/><View style={s.cardBody}><Text style={s.recipeName}>{r.name}</Text><Text style={s.recipeMeta}>{r.cuisine} · {r.category} · {r.time} min</Text><Text style={s.tag}>{r.tag}</Text><Text style={s.viewLink}>Ingredients & cooking guide ›</Text></View></Pressable>
   </View>)}</View>
   {visible.length===0?<Text style={s.empty}>No dishes found. Try a different search or filter.</Text>:null}
-  <View style={{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:15,padding:13,gap:7}}>
-   <Text style={{fontSize:13,fontWeight:"800",color:colors.text}}>Search foods to log</Text>
-   <Text style={s.muted}>Find ingredients and packaged foods with nutrition information.</Text>
-   <FatSecretFoodSearch />
-  </View>
   <Text style={s.disclaimer}>Online recipes and images are provided by Spoonacular. Nutrition may be unavailable for online dishes. Allergen matching is a guide, not a safety guarantee; always verify ingredient labels and cross-contact.</Text>
   {selected?<View style={s.overlay}><View style={s.modal}>
    <View style={s.detailTop}><Text style={s.eyebrow}>CUSTOMISE YOUR DISH</Text><Pressable onPress={()=>setSelected(null)}><Text style={s.close}>✕</Text></Pressable></View>
