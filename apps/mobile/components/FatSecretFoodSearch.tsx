@@ -28,6 +28,7 @@ type FoodSearchItem = {
   food_type?: string;
   brand_name?: string;
   food_description?: string;
+  provider?: "FatSecret" | "USDA";
 };
 type FoodDetail = {
   food_id?: string;
@@ -35,8 +36,10 @@ type FoodDetail = {
   food_type?: string;
   brand_name?: string;
   servings?: { serving?: FatSecretServing | FatSecretServing[] };
+  provider?: "FatSecret" | "USDA";
+  source_url?: string;
 };
-type SearchPayload = { data?: FoodSearchItem[] | FoodSearchItem; page?: number; total?: number };
+type SearchPayload = { data?: FoodSearchItem[] | FoodSearchItem; page?: number; total?: number; provider?: "FatSecret" | "USDA"; fallback_reason?: string };
 
 const asArray = <T,>(value: T | T[] | null | undefined): T[] =>
   value == null ? [] : Array.isArray(value) ? value : [value];
@@ -86,6 +89,7 @@ export default function FatSecretFoodSearch() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const [sourceNotice, setSourceNotice] = useState("");
   const [detailError, setDetailError] = useState("");
   const [detail, setDetail] = useState<FoodDetail | null>(null);
   const [servingIndex, setServingIndex] = useState(0);
@@ -142,6 +146,13 @@ export default function FatSecretFoodSearch() {
           setResults(foods);
           setTotal(numberOrNull(data.total) ?? foods.length);
           setPage(0);
+          setSourceNotice(
+            data.provider === "USDA"
+              ? data.fallback_reason
+                ? "FatSecret returned no match or was unavailable. Showing USDA FoodData Central generic-food results instead."
+                : "Showing generic-food results from USDA FoodData Central."
+              : "",
+          );
         }
       } catch (error: unknown) {
         if (active) {
@@ -226,7 +237,10 @@ export default function FatSecretFoodSearch() {
     () => extractServingNutrients(selectedServing),
     [selectedServing],
   );
-  const per100gData = useMemo(() => derivePer100g(servings), [servings]);
+  const per100gData = useMemo(
+    () => derivePer100g(servings, detail?.provider === "USDA" ? "USDA FoodData Central" : "FatSecret"),
+    [servings, detail?.provider],
+  );
   const canUseGrams = Object.keys(per100gData.nutrients).length > 0;
   const servingGrams = servingWeightGrams(selectedServing);
   const selectedServingLabel = String(selectedServing?.serving_description || "Serving as listed");
@@ -315,6 +329,7 @@ export default function FatSecretFoodSearch() {
 
       {searchLoading ? <Text style={styles.muted}>Searching the food database…</Text> : null}
       {searchError ? <Text style={styles.error}>{searchError}</Text> : null}
+      {sourceNotice ? <Text style={styles.note}>{sourceNotice}</Text> : null}
 
       {results.map((food) => (
         <Pressable key={food.food_id} onPress={() => openFood(food)} style={styles.result}>
@@ -323,7 +338,7 @@ export default function FatSecretFoodSearch() {
             <Text style={styles.foodName}>{food.food_name}</Text>
             <Text style={styles.meta}>
               {food.brand_name ? food.brand_name + " · " : ""}
-              {food.food_type || "Food"}
+              {food.provider || food.food_type || "Food"}
             </Text>
             {food.food_description ? <Text style={styles.description} numberOfLines={2}>{food.food_description}</Text> : null}
           </View>
