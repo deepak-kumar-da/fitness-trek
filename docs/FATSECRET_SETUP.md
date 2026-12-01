@@ -47,7 +47,7 @@ POST JSON to the function:
 { "action": "detail", "foodId": "12345" }
 ```
 
-The function requests the FatSecret `basic` OAuth scope, uses `foods.search.v4` with `food.get.v5`, and returns the upstream food data. FatSecret Basic and Premier Free datasets are US-only; country-specific datasets beyond the US require the Premier business offering. This means Indian regional dish coverage may be incomplete. Some fields, images, food attributes, or newer API versions may require a higher FatSecret edition. Do not assume all 108 nutrients or images are available for every record.
+The function requests the FatSecret `basic` OAuth scope, uses `foods.search.v6` with `food.get.v6`, and returns the upstream food data. FatSecret Basic and Premier Free datasets are US-only; country-specific datasets beyond the US require the Premier business offering. This means Indian regional dish coverage may be incomplete. Some fields, images, food attributes, or newer API versions may require a higher FatSecret edition. Do not assume all 108 nutrients or images are available for every record.
 
 ## 6. App-side call
 
