@@ -87,3 +87,13 @@ If the FatSecret account is upgraded to the Premier business tier and includes t
 ```powershell
 supabase secrets set FATSECRET_REGION="IN" --project-ref YOUR_SUPABASE_PROJECT_REF
 ```
+
+### Optional Premier Free OAuth scope
+
+The FatSecret search method documentation currently marks the OAuth 2.0 search method as requiring the `premier` scope. Students are eligible to apply for Premier Free, which still uses the US dataset and requires attribution. If FatSecret reports a missing-scope error after your Premier Free approval, set:
+
+```powershell
+supabase secrets set FATSECRET_SCOPE="premier" --project-ref YOUR_SUPABASE_PROJECT_REF
+```
+
+Without this secret, the function requests the existing `basic` scope. The USDA FoodData Central fallback remains available if FatSecret search is rejected or returns no result.
