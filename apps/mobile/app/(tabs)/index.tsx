@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { refreshExpiredFatSecretMeals } from "@/lib/trackerStorage";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Link, useFocusEffect } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { colors, radius, spacing } from "@/theme/colors";
 
 type MealType = "Breakfast" | "Lunch" | "Dinner" | "Snack";
-type FoodEntry = { id: string; name: string; meal: MealType; calories: number|null; protein: number|null; carbs: number|null; fat: number|null; source?: string; quantityLabel?: string; servingDescription?: string };
+type FoodEntry = { id: string; name: string; meal: MealType; calories: number|null; protein: number|null; carbs: number|null; fat: number|null; source?: string; quantityLabel?: string; servingDescription?: string; nutritionRefreshFailed?: boolean };
 type DayData = { meals: FoodEntry[]; water: number; calorieGoal: number };
 const STORAGE_KEY = "fitnesstrek.daily-tracker.v1";
 const todayKey = () => {
@@ -44,8 +45,10 @@ export default function TrackerScreen() {
               ...saved,
               meals: saved.meals.filter((m: any) => m && typeof m.id === "string" && typeof m.name === "string"),
             };
-            setDay(next);
-            setGoalInput(String(next.calorieGoal || 2000));
+            const refreshed = await refreshExpiredFatSecretMeals(next);
+            if (!active) return;
+            setDay(refreshed);
+            setGoalInput(String(refreshed.calorieGoal || 2000));
           } else {
             setDay(emptyDay());
             setGoalInput("2000");
@@ -153,7 +156,7 @@ export default function TrackerScreen() {
         mealTypes.map(type => {
           const entries = day.meals.filter(m=>m.meal===type);
           if (!entries.length) return null;
-          return <View key={type} style={s.mealGroup}><Text style={s.mealHeading}>{type}</Text>{entries.map(item=><View key={item.id} style={s.foodRow}><View style={s.foodCopy}><Text style={s.foodName}>{item.name}</Text><Text style={s.foodMeta}>{`${item.calories==null?"Calories unavailable":item.calories+" kcal"} · P ${item.protein??"—"}g · C ${item.carbs??"—"}g · F ${item.fat??"—"}g${item.source ? " · " + item.source : ""}`}</Text></View><Pressable onPress={()=>setDay(v=>({...v,meals:v.meals.filter(m=>m.id!==item.id)}))} style={s.removeButton}><Text style={s.removeText}>×</Text></Pressable></View>)}</View>;
+          return <View key={type} style={s.mealGroup}><Text style={s.mealHeading}>{type}</Text>{entries.map(item=><View key={item.id} style={s.foodRow}><View style={s.foodCopy}><Text style={s.foodName}>{item.name}</Text><Text style={s.foodMeta}>{`${item.calories==null?"Calories unavailable":item.calories+" kcal"} · P ${item.protein??"—"}g · C ${item.carbs??"—"}g · F ${item.fat??"—"}g${item.source ? " · " + item.source : ""}${item.nutritionRefreshFailed ? " · refresh needed" : ""}`}</Text></View><Pressable onPress={()=>setDay(v=>({...v,meals:v.meals.filter(m=>m.id!==item.id)}))} style={s.removeButton}><Text style={s.removeText}>×</Text></Pressable></View>)}</View>;
         })
       }
 
