@@ -8,6 +8,10 @@ The original Streamlit prototype remains available while the product is being mi
 - Migration plan: [docs/MIGRATION_PLAN.md](docs/MIGRATION_PLAN.md)
 - Existing Streamlit prototype: streamlit_app.py
 
+## Food database
+
+The active food-search implementation is in the Expo app's Recipes screen, not the legacy Streamlit prototype. It searches FatSecret first and uses USDA FoodData Central as a generic-food fallback. Serving calculations, source attribution, regional coverage limits and deployment steps are documented in [docs/FOOD_DATA_SOURCES.md](docs/FOOD_DATA_SOURCES.md) and [docs/FATSECRET_SETUP.md](docs/FATSECRET_SETUP.md).
+
 ## Platforms
 The Expo application is being prepared for Android, iOS and web from a shared TypeScript codebase. The planned website host is Vercel; mobile builds will use Expo Application Services.
 
