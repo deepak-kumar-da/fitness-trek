@@ -19,6 +19,8 @@ Official references:
 - [USDA FoodData Central API guide](https://fdc.nal.usda.gov/api-guide/)
 - [FatSecret Foods Search v1](https://platform.fatsecret.com/docs/v1/foods.search)
 - [FatSecret Food Get v5](https://platform.fatsecret.com/docs/v5/food.get)
+- [FatSecret Foods Search v6](https://platform.fatsecret.com/docs/v6/foods.search)
+- [FatSecret Food Get v6](https://platform.fatsecret.com/docs/v6/food.get)
 - [FatSecret API editions and dataset coverage](https://platform.fatsecret.com/api-editions)
 - [FatSecret attribution policy](https://platform.fatsecret.com/attribution)
 
