@@ -80,12 +80,13 @@ async function searchFatSecret(query: string, page: number) {
     page_number: String(page),
     max_results: "20",
   });
-  const raw = result.foods?.food;
+  const search = result.foods_search ?? result.foods ?? {};
+  const raw = search.results?.food ?? search.food ?? null;
   const foods = raw == null ? [] : Array.isArray(raw) ? raw : [raw];
   return {
     data: foods.map((food: Record<string, unknown>) => ({ ...food, provider: "FatSecret" })),
     page,
-    total: Number(result.foods?.total_results) || foods.length,
+    total: Number(search.total_results) || foods.length,
     provider: "FatSecret",
   };
 }
