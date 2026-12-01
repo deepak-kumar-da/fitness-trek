@@ -365,7 +365,14 @@ export default function FatSecretFoodSearch() {
             <View style={{ flex: 1 }}>
               <Text style={styles.kicker}>SELECTED FOOD</Text>
               <Text style={styles.foodTitle}>{detail.food_name || "Food item"}</Text>
-              <Text style={styles.meta}>{detail.brand_name || detail.food_type || "FatSecret food record"}</Text>
+              <Text style={styles.meta}>
+                {detail.provider === "USDA" ? "USDA FoodData Central" : detail.brand_name || detail.food_type || "FatSecret food record"}
+              </Text>
+              {detail.provider === "USDA" ? (
+                <Pressable onPress={() => { void Linking.openURL(detail.source_url || "https://fdc.nal.usda.gov/"); }}>
+                  <Text style={styles.sourceLink}>Source: USDA FoodData Central · CC0 1.0 ↗</Text>
+                </Pressable>
+              ) : null}
             </View>
             <Pressable onPress={() => { setDetail(null); setMessage(""); setSaved(false); }} style={styles.closeButton}>
               <Text style={styles.close}>✕</Text>
@@ -451,19 +458,26 @@ export default function FatSecretFoodSearch() {
       <View style={styles.coverageNote}>
         <Text style={styles.noteTitle}>Database coverage</Text>
         <Text style={styles.note}>
-          FatSecret Basic and Premier Free datasets are US-only. Some Indian regional dishes may not have an exact match. If a suitable record is missing, use Tracker → Add food to enter values from a verified package label or recipe. FitnessTrek does not fill missing nutrition with guesses.
+          Food search tries FatSecret first and falls back to USDA FoodData Central generic foods when FatSecret has no match or is unavailable. FatSecret Basic and Premier Free datasets are US-only, and USDA records also have limited regional Indian dish coverage. If an exact record is missing, use Tracker → Add food with values from a verified package label or recipe. FitnessTrek never fills missing nutrition with guesses.
         </Text>
       </View>
 
-      <Pressable onPress={() => { void Linking.openURL("https://platform.fatsecret.com"); }} style={styles.attribution}>
-        <Image
-          source={{ uri: "https://platform.fatsecret.com/api/static/images/powered_by_fatsecret_horizontal_brand.png" }}
-          style={styles.attributionImage}
-          resizeMode="contain"
-          accessibilityLabel="Nutrition information provided by FatSecret Platform API"
-        />
-      </Pressable>
-      <Text style={styles.disclaimer}>Nutrition and serving information are provided by FatSecret. Values vary by food record and may be incomplete; check the package or recipe where applicable.</Text>
+      {results.some((food) => food.provider === "USDA") || detail?.provider === "USDA" ? (
+        <Pressable onPress={() => { void Linking.openURL("https://fdc.nal.usda.gov/"); }}>
+          <Text style={styles.sourceLink}>USDA FoodData Central · Public domain (CC0 1.0) ↗</Text>
+        </Pressable>
+      ) : null}
+      {results.some((food) => food.provider === "FatSecret") || detail?.provider === "FatSecret" ? (
+        <Pressable onPress={() => { void Linking.openURL("https://platform.fatsecret.com"); }} style={styles.attribution}>
+          <Image
+            source={{ uri: "https://platform.fatsecret.com/api/static/images/powered_by_fatsecret_horizontal_brand.png" }}
+            style={styles.attributionImage}
+            resizeMode="contain"
+            accessibilityLabel="Nutrition information provided by FatSecret Platform API"
+          />
+        </Pressable>
+      ) : null}
+      <Text style={styles.disclaimer}>Nutrition data is attributed to the provider shown for each food. Values may be incomplete; check the package or recipe where applicable.</Text>
     </View>
   );
 }
@@ -518,6 +532,7 @@ const styles = StyleSheet.create({
   success: { fontSize: 10, color: "#2E8061", fontWeight: "700" },
   coverageNote: { gap: 5 },
   noteTitle: { fontSize: 11, color: colors.text, fontWeight: "800" },
+  sourceLink: { color: colors.primary, fontSize: 10, fontWeight: "700" },
   attribution: { alignItems: "flex-start", paddingVertical: 2 },
   attributionImage: { width: 190, height: 30 },
   disclaimer: { fontSize: 9, color: colors.muted, lineHeight: 14 },
