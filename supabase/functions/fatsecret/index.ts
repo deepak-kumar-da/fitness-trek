@@ -61,7 +61,9 @@ async function callFatSecret(params: Record<string, string>) {
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || payload.error) {
-    throw new Error(payload.error?.message || "FatSecret food service request failed (" + response.status + ").");
+    const apiError = payload.error;
+    const message = typeof apiError === "string" ? apiError : apiError?.message;
+    throw new Error(message || "FatSecret food service request failed (" + response.status + ").");
   }
   return payload;
 }
@@ -79,7 +81,7 @@ Deno.serve(async (req: Request) => {
       if (query.length < 2 || query.length > 100) return json({ error: "Search text must be 2–100 characters." }, 400);
       const page = Math.max(0, Math.min(100, Number(input.page) || 0));
       const result = await callFatSecret({
-        method: "foods.search",
+        method: "foods.search.v4",
         search_expression: query,
         page_number: String(page),
         max_results: "20",
