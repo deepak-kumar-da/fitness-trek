@@ -54,6 +54,15 @@ const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || "";
 const endpoint = baseUrl.replace(/\/$/, "") + "/functions/v1/fatsecret";
 const ready = Boolean(baseUrl && anonKey);
 
+function functionHeaders(): Record<string, string> {
+  return {
+    "Content-Type": "application/json",
+    apikey: anonKey,
+    // New publishable keys belong only in apikey. Keep Authorization for legacy JWT anon keys.
+    ...(anonKey.startsWith("sb_publishable_") ? {} : { Authorization: "Bearer " + anonKey }),
+  };
+}
+
 function displayAmount(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
@@ -157,11 +166,7 @@ export default function FatSecretFoodSearch() {
       try {
         const response = await fetch(endpoint, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            apikey: anonKey,
-            Authorization: "Bearer " + anonKey,
-          },
+          headers: functionHeaders(),
           body: JSON.stringify({ action: "search", query: searchText, page: 0 }),
         });
         const payload = await response.json().catch(() => ({}));
@@ -208,11 +213,7 @@ export default function FatSecretFoodSearch() {
     try {
       const response = await fetch(endpoint, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: anonKey,
-          Authorization: "Bearer " + anonKey,
-        },
+        headers: functionHeaders(),
         body: JSON.stringify({ action: "search", query: requestedQuery, page: nextPage, provider: requestedProvider }),
       });
       const payload = await response.json().catch(() => ({}));
