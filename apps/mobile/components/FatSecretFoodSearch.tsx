@@ -58,8 +58,8 @@ function functionHeaders(): Record<string, string> {
   return {
     "Content-Type": "application/json",
     apikey: anonKey,
-    // New publishable keys belong only in apikey. Keep Authorization for legacy JWT anon keys.
-    ...(anonKey.startsWith("sb_publishable_") ? {} : { Authorization: "Bearer " + anonKey }),
+    // Publishable keys belong only in apikey; only legacy JWT anon keys use Authorization.
+    ...(anonKey.startsWith("eyJ") ? { Authorization: "Bearer " + anonKey } : {}),
   };
 }
 
