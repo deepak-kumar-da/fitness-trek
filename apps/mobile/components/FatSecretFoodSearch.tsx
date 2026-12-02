@@ -172,12 +172,15 @@ export default function FatSecretFoodSearch() {
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(payload.error || "Food search failed.");
         const data = payload as SearchPayload;
+        if (data.provider !== "FatSecret" && data.provider !== "USDA") {
+          throw new Error("The food database did not identify its data source. Please try again.");
+        }
         if (active && requestId === searchRequestRef.current) {
-          const foods = asArray<FoodSearchItem>(data.data);
+          const foods = asArray<FoodSearchItem>(data.data).map((food) => ({ ...food, provider: data.provider }));
           setResults(foods);
           setTotal(numberOrNull(data.total) ?? foods.length);
           setPage(0);
-          setSearchProvider(data.provider || "FatSecret");
+          setSearchProvider(data.provider);
           setSourceNotice(
             data.provider === "USDA"
               ? data.fallback_reason
@@ -220,7 +223,10 @@ export default function FatSecretFoodSearch() {
       if (!response.ok) throw new Error(payload.error || "Could not load more foods.");
       if (requestId !== searchRequestRef.current || requestedQuery !== query.trim() || requestedProvider !== searchProvider) return;
       const data = payload as SearchPayload;
-      const foods = asArray<FoodSearchItem>(data.data);
+      if (data.provider !== requestedProvider) {
+        throw new Error("The food source changed while loading more results. Start a new search to continue.");
+      }
+      const foods = asArray<FoodSearchItem>(data.data).map((food) => ({ ...food, provider: requestedProvider }));
       setResults((previous) => [...previous, ...foods.filter((food) => !previous.some((item) => item.food_id === food.food_id))]);
       setTotal(numberOrNull(data.total) ?? total);
       setPage(nextPage);
@@ -252,6 +258,9 @@ export default function FatSecretFoodSearch() {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Could not load food details.");
       if (!payload.data) throw new Error("The food database returned no serving details for this item.");
+      if (payload.data.provider && payload.data.provider !== food.provider) {
+        throw new Error("The food provider did not match the selected result. Please search again.");
+      }
       if (requestId !== detailRequestRef.current) return;
       setDetail(payload.data as FoodDetail);
       setServingIndex(0);
@@ -350,6 +359,7 @@ export default function FatSecretFoodSearch() {
         style={styles.search}
         returnKeyType="search"
         autoCorrect={false}
+        maxLength={100}
       />
 
       <Text style={styles.section}>Popular searches</Text>
