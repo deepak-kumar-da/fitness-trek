@@ -13,6 +13,15 @@ export const TRACKER_STORAGE_KEY = "fitnesstrek.daily-tracker.v1";
 const FATSECRET_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const FATSECRET_RETRY_MS = 60 * 60 * 1000;
 
+function functionHeaders(anonKey: string): Record<string, string> {
+  return {
+    "Content-Type": "application/json",
+    apikey: anonKey,
+    // New publishable keys belong only in apikey. Keep Authorization for legacy JWT anon keys.
+    ...(anonKey.startsWith("sb_publishable_") ? {} : { Authorization: "Bearer " + anonKey }),
+  };
+}
+
 export interface LocalFoodMealInput {
   name: string;
   quantityLabel: string;
@@ -160,11 +169,7 @@ export async function refreshExpiredFatSecretMeals(day: any, now: Date = new Dat
         if (!entry.foodId || !entry.servingId) throw new Error("Missing stored food or serving ID.");
         const response = await fetch(endpoint, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            apikey: anonKey,
-            Authorization: "Bearer " + anonKey,
-          },
+          headers: functionHeaders(anonKey),
           body: JSON.stringify({ action: "detail", foodId: entry.foodId }),
         });
         const payload = await response.json().catch(() => ({}));
