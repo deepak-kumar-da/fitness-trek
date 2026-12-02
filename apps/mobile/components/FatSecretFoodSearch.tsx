@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
   Linking,
@@ -98,8 +98,22 @@ export default function FatSecretFoodSearch() {
   const [logging, setLogging] = useState(false);
   const [saved, setSaved] = useState(false);
   const [message, setMessage] = useState("");
+  const searchRequestRef = useRef(0);
+  const detailRequestRef = useRef(0);
+
+  const updateQuery = (value: string) => {
+    searchRequestRef.current += 1;
+    detailRequestRef.current += 1;
+    setLoadingMore(false);
+    setDetailLoading(false);
+    setQuery(value);
+  };
 
   useEffect(() => {
+    const requestId = ++searchRequestRef.current;
+    detailRequestRef.current += 1;
+    setLoadingMore(false);
+    setDetailLoading(false);
     let active = true;
     const searchText = query.trim();
 
@@ -153,7 +167,7 @@ export default function FatSecretFoodSearch() {
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(payload.error || "Food search failed.");
         const data = payload as SearchPayload;
-        if (active) {
+        if (active && requestId === searchRequestRef.current) {
           const foods = asArray<FoodSearchItem>(data.data);
           setResults(foods);
           setTotal(numberOrNull(data.total) ?? foods.length);
@@ -168,12 +182,12 @@ export default function FatSecretFoodSearch() {
           );
         }
       } catch (error: unknown) {
-        if (active) {
+        if (active && requestId === searchRequestRef.current) {
           setResults([]);
           setSearchError(error instanceof Error ? error.message : "Could not reach the food database.");
         }
       } finally {
-        if (active) setSearchLoading(false);
+        if (active && requestId === searchRequestRef.current) setSearchLoading(false);
       }
     }, 500);
 
@@ -184,7 +198,10 @@ export default function FatSecretFoodSearch() {
   }, [query]);
 
   const loadMore = async () => {
-    if (!ready || loadingMore || searchLoading || results.length >= total) return;
+    if (!ready || !searchProvider || loadingMore || searchLoading || results.length >= total) return;
+    const requestId = searchRequestRef.current;
+    const requestedQuery = query.trim();
+    const requestedProvider = searchProvider;
     const nextPage = page + 1;
     setLoadingMore(true);
     setSearchError("");
@@ -196,24 +213,26 @@ export default function FatSecretFoodSearch() {
           apikey: anonKey,
           Authorization: "Bearer " + anonKey,
         },
-        body: JSON.stringify({ action: "search", query: query.trim(), page: nextPage, provider: searchProvider }),
+        body: JSON.stringify({ action: "search", query: requestedQuery, page: nextPage, provider: requestedProvider }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Could not load more foods.");
+      if (requestId !== searchRequestRef.current || requestedQuery !== query.trim() || requestedProvider !== searchProvider) return;
       const data = payload as SearchPayload;
       const foods = asArray<FoodSearchItem>(data.data);
       setResults((previous) => [...previous, ...foods.filter((food) => !previous.some((item) => item.food_id === food.food_id))]);
       setTotal(numberOrNull(data.total) ?? total);
       setPage(nextPage);
     } catch (error: unknown) {
-      setSearchError(error instanceof Error ? error.message : "Could not load more foods.");
+      if (requestId === searchRequestRef.current) setSearchError(error instanceof Error ? error.message : "Could not load more foods.");
     } finally {
-      setLoadingMore(false);
+      if (requestId === searchRequestRef.current) setLoadingMore(false);
     }
   };
 
   const openFood = async (food: FoodSearchItem) => {
     if (!ready) return;
+    const requestId = ++detailRequestRef.current;
     setDetailLoading(true);
     setDetail(null);
     setDetailError("");
@@ -232,13 +251,14 @@ export default function FatSecretFoodSearch() {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Could not load food details.");
       if (!payload.data) throw new Error("The food database returned no serving details for this item.");
+      if (requestId !== detailRequestRef.current) return;
       setDetail(payload.data as FoodDetail);
       setServingIndex(0);
       setQuantity("1");
     } catch (error: unknown) {
-      setDetailError(error instanceof Error ? error.message : "Could not load food details.");
+      if (requestId === detailRequestRef.current) setDetailError(error instanceof Error ? error.message : "Could not load food details.");
     } finally {
-      setDetailLoading(false);
+      if (requestId === detailRequestRef.current) setDetailLoading(false);
     }
   };
 
@@ -323,7 +343,7 @@ export default function FatSecretFoodSearch() {
 
       <TextInput
         value={query}
-        onChangeText={(value) => { setQuery(value); setSearchError(""); }}
+        onChangeText={(value) => { updateQuery(value); setSearchError(""); }}
         placeholder="Search paneer, dal, oats, milk, pasta…"
         placeholderTextColor={colors.muted}
         style={styles.search}
@@ -334,7 +354,7 @@ export default function FatSecretFoodSearch() {
       <Text style={styles.section}>Popular searches</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestions}>
         {POPULAR_SEARCHES.map((term) => (
-          <Pressable key={term} onPress={() => setQuery(term)} style={styles.suggestion}>
+          <Pressable key={term} onPress={() => updateQuery(term)} style={styles.suggestion}>
             <Text style={styles.suggestionText}>{term}</Text>
           </Pressable>
         ))}
@@ -393,7 +413,7 @@ export default function FatSecretFoodSearch() {
                 </Pressable>
               ) : null}
             </View>
-            <Pressable onPress={() => { setDetail(null); setMessage(""); setSaved(false); }} style={styles.closeButton}>
+            <Pressable onPress={() => { detailRequestRef.current += 1; setDetailLoading(false); setDetail(null); setMessage(""); setSaved(false); }} style={styles.closeButton}>
               <Text style={styles.close}>✕</Text>
             </Pressable>
           </View>
