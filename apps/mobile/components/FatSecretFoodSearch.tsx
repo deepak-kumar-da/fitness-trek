@@ -248,11 +248,7 @@ export default function FatSecretFoodSearch() {
     try {
       const response = await fetch(endpoint, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: anonKey,
-          Authorization: "Bearer " + anonKey,
-        },
+        headers: functionHeaders(),
         body: JSON.stringify({ action: "detail", foodId: food.food_id }),
       });
       const payload = await response.json().catch(() => ({}));
